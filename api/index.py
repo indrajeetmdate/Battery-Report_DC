@@ -276,3 +276,343 @@ def send_booking_email(data: BookingEmail):
     except Exception as e:
         print(f"Email send error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Failed to send booking confirmation email: {str(e)}")
+
+
+# ================= PLANT INVENTORY TRACEABILITY (BMS + CELL DATA) =================
+PLANT_SUPABASE_URL = os.environ.get("PLANT_SUPABASE_URL", "https://supabase.cnergy.co.in")
+PLANT_SUPABASE_KEY = os.environ.get(
+    "PLANT_SUPABASE_KEY",
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyAgCiAgICAicm9sZSI6ICJhbm9uIiwKICAgICJpc3MiOiAic3VwYWJhc2UtZGVtbyIsCiAgICAiaWF0IjogMTY0MTc2OTIwMCwKICAgICJleHAiOiAxNzk5NTM1NjAwCn0.dc_X5iR_VP_qT0zsiyj_I_OZ2T9FtRU2BBNWN8Bu4GE",
+)
+
+
+def _supabase_get(path_and_query: str):
+    url = f"{PLANT_SUPABASE_URL.rstrip('/')}/rest/v1/{path_and_query}"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "apikey": PLANT_SUPABASE_KEY,
+            "Authorization": f"Bearer {PLANT_SUPABASE_KEY}",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _to_base36(num: int) -> str:
+    chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    if num <= 0:
+        return "0"
+    out = []
+    while num > 0:
+        num, rem = divmod(num, 36)
+        out.append(chars[rem])
+    return "".join(reversed(out))
+
+
+def _generate_unit_ids(fg: dict, all_fgs: list, recipe_map: dict) -> list:
+    import datetime
+
+    qty = int(fg.get("quantity") or 0)
+    if qty <= 0:
+        return []
+    recipe_id = fg.get("recipeId") or ""
+    recipe_name = (recipe_map.get(recipe_id, {}) or {}).get("name") or "Unknown"
+    import re
+
+    clean_name = re.sub(r"[^a-zA-Z0-9]", "", recipe_name).upper()
+    name_part = clean_name[:4]
+    ts = int(fg.get("timestamp") or 0)
+    legacy_cutoff = 1739000000000
+
+    if ts < legacy_cutoff:
+        dt = datetime.datetime.fromtimestamp(ts / 1000.0)
+        date_part = dt.strftime("%d%m%y")
+        time_part = dt.strftime("%H%M")
+        base_id = f"{name_part}-{date_part}-{time_part}"
+        same_min = [
+            g for g in all_fgs
+            if g.get("id") == fg.get("id")
+            or (g.get("recipeId") == recipe_id and int((g.get("timestamp") or 0) // 60000) == int(ts // 60000))
+        ]
+        if len(same_min) > 1:
+            same_min.sort(key=lambda g: str(g.get("id") or ""))
+            idx = next((i for i, g in enumerate(same_min) if g.get("id") == fg.get("id")), 0)
+            if idx > 0:
+                base_id = f"{base_id}-{idx + 1}"
+    else:
+        rev_str = str(ts)[::-1]
+        time_part = _to_base36(int(rev_str))
+        base_id = f"{name_part}-{time_part}"
+        same_ts = [
+            g for g in all_fgs
+            if g.get("id") == fg.get("id")
+            or (g.get("recipeId") == recipe_id and int(g.get("timestamp") or 0) == ts)
+        ]
+        if len(same_ts) > 1:
+            same_ts.sort(key=lambda g: str(g.get("id") or ""))
+            idx = next((i for i, g in enumerate(same_ts) if g.get("id") == fg.get("id")), 0)
+            if idx > 0:
+                base_id = f"{base_id}{chr(65 + (idx - 1))}"
+
+    padding = len(str(qty))
+    return [f"{base_id}-{str(i).zfill(padding)}" for i in range(1, qty + 1)]
+
+
+def _is_bms_good(rg: dict) -> bool:
+    cat = (rg.get("category") or "").strip().lower()
+    name = (rg.get("name") or "").strip().lower()
+    return any(k in cat or k in name for k in ("bms", "pcm", "pcb"))
+
+
+def _is_cell_good(rg: dict) -> bool:
+    cat = (rg.get("category") or "").strip().lower()
+    name = (rg.get("name") or "").strip().lower()
+    if _is_bms_good(rg):
+        return False
+    if any(k in name for k in ("holder", "spacer", "strip", "tape", "bracket", "screw", "wire", "connector", "cabinet", "sleeve", "epoxy", "busbar")):
+        return False
+    return "cell" in cat or "cell" in name
+
+
+def _format_capacity_fields(val):
+    if val is None:
+        return None, None, None
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return None, None, None
+    if num <= 0:
+        return None, None, None
+    if num < 500:
+        ah = round(num, 3)
+        mah = int(round(num * 1000))
+        return ah, mah, f"{num:.2f} Ah ({mah:,} mAh)"
+    ah = round(num / 1000.0, 3)
+    mah = int(round(num))
+    return ah, mah, f"{(num / 1000.0):.2f} Ah ({mah:,} mAh)"
+
+
+@app.get("/api/unit-traceability")
+def get_unit_traceability(productId: str):
+    import re
+    import urllib.parse
+
+    clean_query = re.sub(r"\.(xlsx|xls|csv)$", "", (productId or "").strip(), flags=re.I).strip()
+    if not clean_query:
+        return {"found": False, "error": "productId is required"}
+
+    try:
+        finished_goods = _supabase_get("finished_goods?select=*&order=timestamp.desc")
+        recipes = _supabase_get("recipes?select=id,name,components")
+        received_goods = _supabase_get("received_goods?select=id,name,category,makeModel,supplier,invoiceNumber,invoiceNo,uom")
+
+        recipe_map = {r["id"]: r for r in recipes if r.get("id")}
+        rg_map = {g["id"]: g for g in received_goods if g.get("id")}
+
+        matched_fg = None
+        matched_unit_id = None
+        matched_unit_index = 0
+        query_lower = clean_query.lower()
+
+        # Pass 1: exact match in unitComponentMap keys or deterministic generated unit IDs
+        for fg in finished_goods:
+            ucm = fg.get("unitComponentMap") or fg.get("unit_component_map") or {}
+            gen_ids = _generate_unit_ids(fg, finished_goods, recipe_map)
+            for idx, uid in enumerate(gen_ids):
+                if uid.lower() == query_lower:
+                    matched_fg = fg
+                    matched_unit_id = uid
+                    matched_unit_index = idx
+                    break
+            if matched_fg:
+                break
+            for uid in ucm.keys():
+                if uid.lower() == query_lower:
+                    matched_fg = fg
+                    matched_unit_id = uid
+                    matched_unit_index = gen_ids.index(uid) if uid in gen_ids else 0
+                    break
+            if matched_fg:
+                break
+
+        # Pass 2: prefix/contains match (e.g. Drive filename like "128V-XLL5UDYJ-1 lethionbms") or jobRef
+        if not matched_fg:
+            for fg in finished_goods:
+                ucm = fg.get("unitComponentMap") or fg.get("unit_component_map") or {}
+                gen_ids = _generate_unit_ids(fg, finished_goods, recipe_map)
+                all_uids = list(dict.fromkeys([*ucm.keys(), *gen_ids]))
+                for idx, uid in enumerate(all_uids):
+                    if uid and (uid.lower() in query_lower or query_lower in uid.lower()):
+                        matched_fg = fg
+                        matched_unit_id = uid
+                        matched_unit_index = idx if idx < len(gen_ids) else 0
+                        break
+                if matched_fg:
+                    break
+                job_ref = str(fg.get("jobRef") or "").strip()
+                if job_ref and job_ref.lower() == query_lower:
+                    matched_fg = fg
+                    matched_unit_id = (all_uids[0] if all_uids else clean_query)
+                    matched_unit_index = 0
+                    break
+
+        if not matched_fg:
+            return {"found": False, "productId": clean_query}
+
+        recipe = recipe_map.get(matched_fg.get("recipeId") or "", {}) or {}
+        ucm = matched_fg.get("unitComponentMap") or matched_fg.get("unit_component_map") or {}
+        unit_comp_map = ucm.get(matched_unit_id) or {}
+        consumed_serials_map = matched_fg.get("consumedSerials") or matched_fg.get("consumed_serials") or {}
+        unit_meta = (matched_fg.get("unitMetadata") or matched_fg.get("unit_metadata") or {}).get(matched_unit_id) or {}
+
+        bms_list = []
+        cell_batches = {}  # rg_id -> [serials]
+
+        # 1. Extract from unitComponentMap first
+        for rg_id, sns in unit_comp_map.items():
+            rg = rg_map.get(rg_id, {"id": rg_id, "name": rg_id})
+            clean_sns = [str(s).strip() for s in (sns or []) if str(s).strip()]
+            if _is_bms_good(rg):
+                bms_list.append({
+                    "receivedGoodId": rg_id,
+                    "name": rg.get("name") or "BMS",
+                    "makeModel": rg.get("makeModel") or "",
+                    "serials": [s for s in clean_sns if not s.startswith("BULK-")],
+                    "rawTokens": clean_sns,
+                    "supplier": rg.get("supplier") or "",
+                    "invoiceNumber": rg.get("invoiceNumber") or rg.get("invoiceNo") or "",
+                })
+            elif _is_cell_good(rg):
+                cell_batches[rg_id] = clean_sns
+
+        # 2. Fallback / Supplement BMS from fg.consumedSerials if not present in unitComponentMap
+        if not bms_list and consumed_serials_map:
+            bms_pool = []
+            for rg_id, sns in consumed_serials_map.items():
+                rg = rg_map.get(rg_id, {})
+                if _is_bms_good(rg):
+                    for s in (sns or []):
+                        bms_pool.append((rg_id, rg, str(s).strip()))
+            if bms_pool:
+                target_entry = bms_pool[matched_unit_index] if matched_unit_index < len(bms_pool) else bms_pool[0]
+                rg_id, rg, token = target_entry
+                bms_list.append({
+                    "receivedGoodId": rg_id,
+                    "name": rg.get("name") or "BMS",
+                    "makeModel": rg.get("makeModel") or "",
+                    "serials": [] if token.startswith("BULK-") else [token],
+                    "rawTokens": [token],
+                    "supplier": rg.get("supplier") or "",
+                    "invoiceNumber": rg.get("invoiceNumber") or rg.get("invoiceNo") or "",
+                })
+
+        # 3. Fallback Cells from fg.consumedSerials if not present in unitComponentMap
+        if not cell_batches and consumed_serials_map:
+            cell_per_unit = 0
+            for comp in (recipe.get("components") or []):
+                cid = comp.get("receivedGoodId")
+                cname = (comp.get("masterItemName") or "").lower()
+                crg = rg_map.get(cid, {}) if cid else {}
+                if (cid and _is_cell_good(crg)) or ("cell" in cname and "holder" not in cname):
+                    cell_per_unit += int(comp.get("quantityPerUnit") or 0)
+            cell_pool = []
+            for rg_id, sns in consumed_serials_map.items():
+                rg = rg_map.get(rg_id, {})
+                if _is_cell_good(rg):
+                    for s in (sns or []):
+                        cell_pool.append((rg_id, str(s).strip()))
+            if cell_per_unit <= 0 and int(matched_fg.get("quantity") or 0) > 0:
+                cell_per_unit = len(cell_pool) // int(matched_fg.get("quantity") or 1)
+            if cell_per_unit > 0 and cell_pool:
+                start = matched_unit_index * cell_per_unit
+                sliced = cell_pool[start : start + cell_per_unit]
+                for rg_id, sn in sliced:
+                    cell_batches.setdefault(rg_id, []).append(sn)
+
+        # 4. Fetch test_results for all matched cell batches
+        tr_by_batch_and_sn = {}
+        tr_by_sn = {}
+        if cell_batches:
+            batch_ids_param = ",".join(urllib.parse.quote(bid, safe="") for bid in cell_batches.keys())
+            trs = _supabase_get(
+                f"test_results?receivedGoodId=in.({batch_ids_param})&select=receivedGoodId,serialNumber,voltage,resistance,capacity,grade,location,timestamp"
+            )
+            for tr in trs:
+                bid = str(tr.get("receivedGoodId") or "")
+                sn = str(tr.get("serialNumber") or "").strip()
+                if sn:
+                    tr_by_batch_and_sn[(bid, sn.lower())] = tr
+                    if sn.lower() not in tr_by_sn:
+                        tr_by_sn[sn.lower()] = tr
+
+        cells_out = []
+        cap_ahs = []
+        irs = []
+        volts = []
+        for rg_id, sns in cell_batches.items():
+            rg = rg_map.get(rg_id, {})
+            batch_name = rg.get("name") or "Cell Batch"
+            make_model = rg.get("makeModel") or ""
+            for sn in sns:
+                tr = tr_by_batch_and_sn.get((rg_id, sn.lower())) or tr_by_sn.get(sn.lower()) or {}
+                raw_cap = tr.get("capacity")
+                raw_ir = tr.get("resistance")
+                raw_v = tr.get("voltage")
+                ah, mah, cap_fmt = _format_capacity_fields(raw_cap)
+                if ah is not None:
+                    cap_ahs.append(ah)
+                if raw_ir is not None:
+                    try:
+                        irs.append(float(raw_ir))
+                    except (TypeError, ValueError):
+                        pass
+                if raw_v is not None:
+                    try:
+                        volts.append(float(raw_v))
+                    except (TypeError, ValueError):
+                        pass
+                cells_out.append({
+                    "serialNumber": sn,
+                    "batchId": rg_id,
+                    "batchName": batch_name,
+                    "makeModel": make_model,
+                    "voltage": round(float(raw_v), 4) if raw_v is not None else None,
+                    "resistance": round(float(raw_ir), 3) if raw_ir is not None else None,
+                    "capacity": raw_cap,
+                    "capacityAh": ah,
+                    "capacityMah": mah,
+                    "capacityFormatted": cap_fmt or "-",
+                    "grade": tr.get("grade") or "",
+                    "location": tr.get("location") or "",
+                })
+
+        summary = {
+            "totalCells": len(cells_out),
+            "testedCells": sum(1 for c in cells_out if c["voltage"] is not None or c["resistance"] is not None or c["capacity"] is not None),
+            "minCapacityAh": round(min(cap_ahs), 3) if cap_ahs else None,
+            "maxCapacityAh": round(max(cap_ahs), 3) if cap_ahs else None,
+            "avgCapacityAh": round(sum(cap_ahs) / len(cap_ahs), 3) if cap_ahs else None,
+            "avgResistance": round(sum(irs) / len(irs), 3) if irs else None,
+            "minResistance": round(min(irs), 3) if irs else None,
+            "maxResistance": round(max(irs), 3) if irs else None,
+            "avgVoltage": round(sum(volts) / len(volts), 4) if volts else None,
+            "minVoltage": round(min(volts), 4) if volts else None,
+            "maxVoltage": round(max(volts), 4) if volts else None,
+        }
+
+        return {
+            "found": True,
+            "unitId": matched_unit_id,
+            "finishedGoodId": matched_fg.get("id"),
+            "jobRef": matched_fg.get("jobRef") or "",
+            "recipeName": recipe.get("name") or "",
+            "mfgTimestamp": matched_fg.get("timestamp"),
+            "unitMetadata": unit_meta,
+            "bms": bms_list,
+            "cells": cells_out,
+            "summary": summary,
+        }
+    except Exception as e:
+        print(f"Error fetching unit traceability: {str(e)}")
+        return {"found": False, "error": str(e)}

@@ -181,6 +181,15 @@ export const generatePDF = async (
     }
 
     const energy = (specs.nominalVoltage * specs.ratedCapacity).toFixed(0);
+    const trace = data.traceability?.found ? data.traceability : undefined;
+    const bmsSummaryText = trace && trace.bms.length > 0
+        ? trace.bms.map(b => {
+            const make = b.makeModel ? ` (${b.makeModel.trim()})` : '';
+            const sn = b.serials.length > 0 ? ` [${b.serials.join(', ')}]` : '';
+            return `${b.name}${make}${sn}`;
+        }).join('; ')
+        : undefined;
+
     const specData = [
         ["Battery Chemistry", specs.chemistry],
         ["Cells", specs.cellType || "32700/100Ah"],
@@ -191,6 +200,7 @@ export const generatePDF = async (
         ["Usable Energy", `${energy} Wh`],
         ["Maximum Continuous\nDischarge (Charge) Current", "1C (0.5C)"],
         ["Charging", "CC-CV"],
+        ...(bmsSummaryText ? [["BMS Used", bmsSummaryText]] : []),
         ["Terminal Type", terminalType],
         ["Dimensions", dimensionsStr],
         ["Weight", specs.weight || "numeric entry kg"],
@@ -207,13 +217,12 @@ export const generatePDF = async (
 
     // Page 1 Footer Note
     const finalY = (doc as any).lastAutoTable.finalY + 10;
-    doc.setFontSize(8);
-    doc.setFont("helvetica", "italic");
-    doc.setTextColor(COLORS.accent);
-    doc.text(`* Life at 25°C, 0.5C charge/discharge\n** Terms and Conditions apply`, margin, finalY);
-
-    // Standard Footer
-    addFooter(1);
+    if (finalY < pageHeight - 25) {
+        doc.setFontSize(8);
+        doc.setFont("helvetica", "italic");
+        doc.setTextColor(COLORS.accent);
+        doc.text(`* Life at 25°C, 0.5C charge/discharge\n** Terms and Conditions apply`, margin, finalY);
+    }
 
 
     // ================= PAGE 2: Graphics & Summary =================
@@ -312,18 +321,140 @@ export const generatePDF = async (
         });
     }
 
-    addFooter(2);
+    // ================= SECTION 4 (Optional): BMS & Cell-Level Test Data =================
+    let nextSectionNum = 4;
+    if (trace && (trace.bms.length > 0 || trace.cells.length > 0)) {
+        doc.addPage();
+        yPos = 20;
 
+        doc.setFontSize(16);
+        doc.setTextColor(COLORS.text);
+        doc.setFont("helvetica", "normal");
+        doc.text(`${nextSectionNum}. BMS & Cell Traceability Data`, margin, yPos);
+        nextSectionNum += 1;
+        yPos += 8;
 
-    // ================= PAGE 3: Features & Protection =================
+        if (trace.bms.length > 0) {
+            doc.setFontSize(11);
+            doc.setFont("helvetica", "bold");
+            doc.setTextColor(COLORS.primary);
+            doc.text("BMS Used", margin, yPos);
+            yPos += 4;
+
+            const bmsBody = trace.bms.map(b => [
+                b.name || 'BMS',
+                b.makeModel?.trim() || '-',
+                b.serials.length > 0
+                    ? b.serials.join(', ')
+                    : (b.rawTokens && b.rawTokens.length > 0 ? b.rawTokens.join(', ') : 'Assigned'),
+                b.invoiceNumber || '-'
+            ]);
+
+            autoTable(doc, {
+                startY: yPos,
+                head: [['BMS Model / Name', 'Make / Brand', 'Serial / Unit ID', 'Batch Invoice']],
+                body: bmsBody,
+                theme: 'grid' as const,
+                headStyles: {
+                    fillColor: [51, 51, 51] as [number, number, number],
+                    textColor: [255, 255, 255] as [number, number, number],
+                    fontStyle: 'bold' as const,
+                    fontSize: 9,
+                },
+                bodyStyles: {
+                    textColor: COLORS.text,
+                    fontSize: 9,
+                    cellPadding: 2.5,
+                    lineColor: [200, 200, 200] as [number, number, number],
+                    lineWidth: 0.1,
+                },
+                columnStyles: {
+                    0: { fillColor: [237, 247, 224] as [number, number, number], fontStyle: 'bold' as const },
+                },
+                margin: { left: margin, right: margin, bottom: 20 },
+            });
+
+            yPos = (doc as any).lastAutoTable.finalY + 10;
+        }
+
+        if (trace.cells.length > 0) {
+            if (yPos > pageHeight - 50) {
+                doc.addPage();
+                yPos = 20;
+            }
+            doc.setFontSize(11);
+            doc.setFont("helvetica", "bold");
+            doc.setTextColor(COLORS.primary);
+            doc.text(`Cell-Level Test Data (${trace.cells.length} Cells)`, margin, yPos);
+            yPos += 5;
+
+            if (trace.summary) {
+                const parts: string[] = [];
+                if (trace.summary.avgCapacityAh !== null) {
+                    parts.push(`Capacity Avg: ${trace.summary.avgCapacityAh} Ah (Range: ${trace.summary.minCapacityAh ?? '-'} to ${trace.summary.maxCapacityAh ?? '-'} Ah)`);
+                }
+                if (trace.summary.avgResistance !== null) {
+                    parts.push(`IR Avg: ${trace.summary.avgResistance} mOhm`);
+                }
+                if (trace.summary.avgVoltage !== null) {
+                    parts.push(`Voltage Avg: ${trace.summary.avgVoltage} V`);
+                }
+                if (parts.length > 0) {
+                    doc.setFontSize(8.5);
+                    doc.setFont("helvetica", "normal");
+                    doc.setTextColor(COLORS.accent);
+                    doc.text(parts.join('  |  '), margin, yPos);
+                    yPos += 5;
+                }
+            }
+
+            const cellBody = trace.cells.map((c, idx) => [
+                String(idx + 1),
+                c.serialNumber,
+                `${c.batchName}${c.makeModel ? ` (${c.makeModel.trim()})` : ''}`,
+                c.capacityFormatted || '-',
+                c.resistance !== null && c.resistance !== undefined ? `${c.resistance} mOhm` : '-',
+                c.voltage !== null && c.voltage !== undefined ? `${c.voltage} V` : '-',
+                c.grade ? `Grade ${c.grade}` : '-',
+            ]);
+
+            autoTable(doc, {
+                startY: yPos,
+                head: [['#', 'Cell Serial Number', 'Cell Batch / Make', 'Capacity', 'IR (mOhm)', 'Voltage (V)', 'Grade']],
+                body: cellBody,
+                theme: 'grid' as const,
+                headStyles: {
+                    fillColor: [51, 51, 51] as [number, number, number],
+                    textColor: [255, 255, 255] as [number, number, number],
+                    fontStyle: 'bold' as const,
+                    fontSize: 8.5,
+                },
+                bodyStyles: {
+                    textColor: COLORS.text,
+                    fontSize: 8,
+                    cellPadding: 2,
+                    lineColor: [210, 210, 210] as [number, number, number],
+                    lineWidth: 0.1,
+                },
+                columnStyles: {
+                    0: { cellWidth: 10, halign: 'center' as const, fillColor: [248, 250, 246] as [number, number, number] },
+                    1: { fontStyle: 'bold' as const, fillColor: [237, 247, 224] as [number, number, number] },
+                },
+                margin: { left: margin, right: margin, bottom: 20 },
+            });
+        }
+    }
+
+    // ================= FINAL SECTION: Features & Protection =================
     doc.addPage();
     yPos = 20;
 
-    // 4. NOTABLE FEATURES
+    // NOTABLE FEATURES
     doc.setFontSize(16);
     doc.setTextColor(COLORS.text);
     doc.setFont("helvetica", "normal");
-    doc.text("4. Notable Features", margin, yPos);
+    doc.text(`${nextSectionNum}. Notable Features`, margin, yPos);
+    nextSectionNum += 1;
     yPos += 8;
 
     const chemistryFeature = specs.chemistry === 'LFP'
@@ -352,7 +483,8 @@ export const generatePDF = async (
 
     // 5. PROTECTION PARAMETERS
     doc.setFontSize(16);
-    doc.text("5. Protection Parameters", margin, yPos);
+    doc.text(`${nextSectionNum}. Protection Parameters`, margin, yPos);
+    nextSectionNum += 1;
     yPos += 8;
 
     // Logic for Protection Values
@@ -395,7 +527,7 @@ export const generatePDF = async (
 
     // 6. CUSTOMISATION
     doc.setFontSize(16);
-    doc.text("6. Customisation", margin, yPos);
+    doc.text(`${nextSectionNum}. Customisation`, margin, yPos);
     yPos += 8;
 
     doc.setFontSize(10);
@@ -431,7 +563,11 @@ export const generatePDF = async (
         doc.text("[Authorized QC Stamp]", pageWidth - margin - 50, warrantyY);
     }
 
-    addFooter(3);
+    const totalPages = doc.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+        doc.setPage(p);
+        addFooter(p);
+    }
 
     doc.save(`${data.fileName || 'Battery_Report'}.pdf`);
 };

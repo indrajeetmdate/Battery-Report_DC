@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ProductIdInput } from './components/ProductIdInput';
 import { BatterySpecsForm } from './components/BatterySpecsForm';
 import { Dashboard } from './components/Dashboard';
@@ -24,18 +24,47 @@ const App: React.FC = () => {
   const [data, setData] = useState<ProcessedData | null>(null);
   const [initialSearchTerm, setInitialSearchTerm] = useState('');
 
+  const autoSearchedRef = useRef<string | null>(null);
+
   const handleProductSearch = async (productId: string) => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/fetch-report?productId=${encodeURIComponent(productId)}`);
-      if (!response.ok) {
-        if (response.status === 404) {
+      const [reportRes, traceRes] = await Promise.all([
+        fetch(`/api/fetch-report?productId=${encodeURIComponent(productId)}`),
+        fetch(`/api/unit-traceability?productId=${encodeURIComponent(productId)}`).catch(() => null),
+      ]);
+
+      if (!reportRes.ok) {
+        if (reportRes.status === 404) {
           throw new Error('Product ID not found. Please check the ID and try again.');
         }
         throw new Error('Failed to retrieve report data.');
       }
-      const blob = await response.blob();
+      const blob = await reportRes.blob();
       const parsedData = await parseExcelFile(blob, productId);
+
+      let traceabilityData: any = null;
+      if (traceRes && traceRes.ok) {
+        try {
+          const tJson = await traceRes.json();
+          if (tJson && tJson.found) {
+            traceabilityData = tJson;
+          }
+        } catch {}
+      }
+
+      if (traceabilityData) {
+        parsedData.traceability = traceabilityData;
+        const meta = traceabilityData.unitMetadata || {};
+        setSpecs(prev => ({
+          ...prev,
+          chemistry: meta.chemistry === 'NMC' || meta.chemistry === 'LFP' ? meta.chemistry : prev.chemistry,
+          nominalVoltage: typeof meta.voltage === 'number' && meta.voltage > 0 ? meta.voltage : prev.nominalVoltage,
+          ratedCapacity: typeof meta.capacity === 'number' && meta.capacity > 0 ? meta.capacity : prev.ratedCapacity,
+          weight: typeof meta.weight === 'number' && meta.weight > 0 ? `${meta.weight} kg` : prev.weight,
+        }));
+      }
+
       setData(parsedData);
       setStep(2);
     } catch (error: any) {
@@ -45,6 +74,17 @@ const App: React.FC = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (mode !== 'report') return;
+    const params = new URLSearchParams(location.search);
+    const pid = (params.get('productId') || '').trim();
+    if (pid && autoSearchedRef.current !== pid) {
+      autoSearchedRef.current = pid;
+      setInitialSearchTerm(pid);
+      handleProductSearch(pid);
+    }
+  }, [mode, location.search]);
 
   const handleGeneratePDF = async () => {
     if (!data) return;

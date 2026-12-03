@@ -42,9 +42,62 @@ export interface LoopSummary {
   value: string | number;
 }
 
+export interface BmsComponentInfo {
+  receivedGoodId: string;
+  name: string;
+  makeModel?: string;
+  serials: string[];
+  rawTokens?: string[];
+  supplier?: string;
+  invoiceNumber?: string;
+}
+
+export interface CellTestInfo {
+  serialNumber: string;
+  batchId: string;
+  batchName: string;
+  makeModel?: string;
+  voltage: number | null;
+  resistance: number | null;
+  capacity: number | null;
+  capacityAh: number | null;
+  capacityMah: number | null;
+  capacityFormatted: string;
+  grade?: string;
+  location?: string;
+}
+
+export interface UnitTraceabilitySummary {
+  totalCells: number;
+  testedCells: number;
+  minCapacityAh: number | null;
+  maxCapacityAh: number | null;
+  avgCapacityAh: number | null;
+  avgResistance: number | null;
+  minResistance: number | null;
+  maxResistance: number | null;
+  avgVoltage: number | null;
+  minVoltage: number | null;
+  maxVoltage: number | null;
+}
+
+export interface UnitTraceabilityData {
+  found: boolean;
+  unitId?: string;
+  finishedGoodId?: string;
+  jobRef?: string;
+  recipeName?: string;
+  mfgTimestamp?: number;
+  unitMetadata?: Record<string, any>;
+  bms: BmsComponentInfo[];
+  cells: CellTestInfo[];
+  summary?: UnitTraceabilitySummary;
+}
+
 export interface ProcessedData {
   fileName: string;
   timeSeries: DataPoint[];
   logs: LogEntry[];
   loopSummary: LoopSummary[];
+  traceability?: UnitTraceabilityData;
 }
