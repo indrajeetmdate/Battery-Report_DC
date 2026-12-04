@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   BatteryChemistry,
   BatteryComparisonInput,
@@ -11,6 +12,7 @@ import {
   Sparkles,
   Download,
   MessageCircle,
+  ArrowLeft,
   ArrowRight,
   RotateCcw,
   CheckCircle2,
@@ -21,6 +23,7 @@ import {
 const formatINR = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
 export const BatteryComparison: React.FC = () => {
+  const navigate = useNavigate();
   const [customerName, setCustomerName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [companyName, setCompanyName] = useState('');
@@ -120,7 +123,7 @@ export const BatteryComparison: React.FC = () => {
   const labelClass = 'block text-[11px] font-bold uppercase tracking-widest text-white/90 mb-1.5 ml-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]';
 
   return (
-    <div className="relative min-h-[calc(100vh-5rem)] -mx-4 sm:-mx-6 lg:-mx-8 -my-8 px-4 sm:px-6 lg:px-8 py-10 overflow-hidden bg-black text-white">
+    <div className="relative min-h-screen px-4 sm:px-6 lg:px-8 py-8 overflow-hidden bg-black text-white">
       {/* Fullscreen Looping Muted Background Video — Black Left/Right Sides, Uncropped */}
       <video
         src="/dc-battery-bg.mp4"
@@ -132,6 +135,16 @@ export const BatteryComparison: React.FC = () => {
       />
 
       <div className="relative z-10 max-w-5xl mx-auto space-y-8">
+        {/* Back Button */}
+        <div>
+          <button
+            type="button"
+            onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-black/55 hover:bg-white/15 border border-white/25 text-white text-xs font-bold uppercase tracking-wider backdrop-blur-sm transition-all"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back
+          </button>
+        </div>
         {/* Hero Hook — Transparent (No Box) */}
         <div className="text-center max-w-3xl mx-auto space-y-3">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-black/50 border border-[#78AD3E]/60 text-[#9FE059] text-xs font-extrabold uppercase tracking-widest backdrop-blur-sm">

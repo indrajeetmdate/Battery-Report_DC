@@ -145,9 +145,12 @@ const App: React.FC = () => {
     setInitialSearchTerm('');
   };
 
+  const isComparePage = mode === 'compare';
+
   return (
-    <div className="min-h-screen bg-[#F8F9F8] text-[#41463F] font-sans">
+    <div className={`min-h-screen font-sans ${isComparePage ? 'bg-black text-white' : 'bg-[#F8F9F8] text-[#41463F]'}`}>
       {/* Header */}
+      {!isComparePage && (
       <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
           <button onClick={goHome} className="flex flex-shrink-0 items-center gap-3 hover:opacity-80 transition-opacity">
@@ -245,9 +248,10 @@ const App: React.FC = () => {
           </div>
         </div>
       </header>
+      )}
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className={isComparePage ? '' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8'}>
         <Routes>
           {/* ===== HOME MODE ===== */}
           <Route path="/" element={
@@ -459,6 +463,7 @@ const App: React.FC = () => {
       </main>
 
       {/* Footer */}
+      {!isComparePage && (
       <footer className="bg-white border-t border-gray-200 mt-12">
         <div className="max-w-7xl mx-auto px-4 py-8 flex flex-col md:flex-row justify-between items-center text-sm">
           <p className="text-gray-500 font-medium mb-4 md:mb-0">&copy; {new Date().getFullYear()} DC Energy. All rights reserved.</p>
@@ -469,6 +474,7 @@ const App: React.FC = () => {
           </div>
         </div>
       </footer>
+      )}
     </div>
   );
 };
