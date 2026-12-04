@@ -116,12 +116,12 @@ export const BatteryComparison: React.FC = () => {
   const activeMetrics = submittedInput ? calculateComparison(submittedInput) : null;
 
   const inputClass =
-    'w-full px-4 py-3 bg-white/75 border border-gray-300/80 rounded-2xl text-[#1A1C19] placeholder-gray-500 font-medium text-sm focus:outline-none focus:border-[#78AD3E] focus:bg-white/95 transition-all shadow-sm';
-  const labelClass = 'block text-[11px] font-bold uppercase tracking-widest text-[#1A1C19]/80 mb-1.5 ml-1';
+    'w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-[#1A1C19] placeholder-gray-400 font-medium text-sm focus:outline-none focus:border-[#78AD3E] transition-all shadow-md';
+  const labelClass = 'block text-[11px] font-bold uppercase tracking-widest text-white/90 mb-1.5 ml-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]';
 
   return (
-    <div className="relative min-h-[calc(100vh-5rem)] -mx-4 sm:-mx-6 lg:-mx-8 -my-8 px-4 sm:px-6 lg:px-8 py-10 overflow-hidden bg-[#F5F4EF] text-[#1A1C19]">
-      {/* Fullscreen Looping Muted Background Video — Uncropped (object-contain) */}
+    <div className="relative min-h-[calc(100vh-5rem)] -mx-4 sm:-mx-6 lg:-mx-8 -my-8 px-4 sm:px-6 lg:px-8 py-10 overflow-hidden bg-black text-white">
+      {/* Fullscreen Looping Muted Background Video — Black Left/Right Sides, Uncropped */}
       <video
         src="/dc-battery-bg.mp4"
         autoPlay
@@ -130,51 +130,43 @@ export const BatteryComparison: React.FC = () => {
         playsInline
         className="fixed inset-0 w-full h-full object-contain object-center opacity-100 pointer-events-none z-0"
       />
-      {/* Light Translucent Scrim so Video Shines Through Clearly */}
-      <div
-        className="fixed inset-0 pointer-events-none z-0"
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(248,247,242,0.42) 0%, rgba(248,247,242,0.18) 50%, rgba(248,247,242,0.45) 100%)',
-        }}
-      />
 
-      <div className="relative z-10 max-w-5xl mx-auto space-y-10">
-        {/* Hero Hook */}
-        <div className="text-center max-w-3xl mx-auto space-y-4">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/75 border border-[#78AD3E]/50 text-[#4A7C1C] text-xs font-extrabold uppercase tracking-widest backdrop-blur-md shadow-sm">
+      <div className="relative z-10 max-w-5xl mx-auto space-y-8">
+        {/* Hero Hook — Transparent (No Box) */}
+        <div className="text-center max-w-3xl mx-auto space-y-3">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-black/50 border border-[#78AD3E]/60 text-[#9FE059] text-xs font-extrabold uppercase tracking-widest backdrop-blur-sm">
             <Sparkles className="w-3.5 h-3.5" /> 10-Second Battery Reality Check
           </div>
-          <h1 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-[1.08] text-[#1A1C19] drop-shadow-[0_2px_10px_rgba(255,255,255,0.85)]">
+          <h1 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-[1.08] text-white drop-shadow-[0_3px_14px_rgba(0,0,0,0.95)]">
             Paying Too Much Every Year{' '}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#588A22] to-[#78AD3E]">
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#8ED048] to-[#B4D192]">
               for Your Battery?
             </span>
           </h1>
-          <p className="text-[#1A1C19]/85 text-sm sm:text-base max-w-xl mx-auto font-semibold bg-white/55 backdrop-blur-md px-5 py-2.5 rounded-2xl border border-white/60 shadow-sm">
+          <p className="text-white/90 text-sm sm:text-base max-w-xl mx-auto font-medium drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
             Enter what you paid for your current battery. We&apos;ll instantly compare your{' '}
-            <span className="font-black text-[#1A1C19]">real yearly cost</span> against a DC Energy battery backed by up to{' '}
-            <span className="text-[#4A7C1C] font-black">6 Years Warranty</span>.
+            <span className="font-bold text-white">real yearly cost</span> against a DC Energy battery backed by up to{' '}
+            <span className="text-[#9FE059] font-bold">6 Years Warranty</span>.
           </p>
         </div>
 
-        {/* Light Frosted Transparent Glass Input Card */}
-        <div className="bg-white/55 backdrop-blur-md border border-white/75 rounded-3xl p-6 sm:p-8 shadow-[0_20px_60px_rgba(26,28,25,0.14)]">
+        {/* Transparent Form Area (No Outer Curvy Box — Only White Input Boxes) */}
+        <div className="p-2 sm:p-4">
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Chemistry Pill Toggle */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-gray-900/10">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/15">
               <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-[#1A1C19]/60">Compare Against DC Energy</p>
-                <p className="text-sm font-bold text-[#1A1C19] mt-0.5">Select Battery Chemistry</p>
+                <p className="text-xs font-bold uppercase tracking-widest text-white/75 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">Compare Against DC Energy</p>
+                <p className="text-sm font-bold text-white mt-0.5 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">Select Battery Chemistry</p>
               </div>
-              <div className="inline-flex p-1 rounded-full bg-white/75 border border-gray-300/70 self-start sm:self-auto shadow-sm">
+              <div className="inline-flex p-1 rounded-full bg-black/60 border border-white/25 self-start sm:self-auto backdrop-blur-sm">
                 <button
                   type="button"
                   onClick={() => handleChemistryToggle('LFP')}
                   className={`px-5 py-2 rounded-full text-xs font-extrabold uppercase tracking-wider transition-all ${
                     chemistry === 'LFP'
                       ? 'bg-[#78AD3E] text-white shadow-md'
-                      : 'text-gray-600 hover:text-[#1A1C19]'
+                      : 'text-white/75 hover:text-white'
                   }`}
                 >
                   LFP • 6 Yr Warranty
@@ -185,7 +177,7 @@ export const BatteryComparison: React.FC = () => {
                   className={`px-5 py-2 rounded-full text-xs font-extrabold uppercase tracking-wider transition-all ${
                     chemistry === 'NMC'
                       ? 'bg-[#78AD3E] text-white shadow-md'
-                      : 'text-gray-600 hover:text-[#1A1C19]'
+                      : 'text-white/75 hover:text-white'
                   }`}
                 >
                   NMC • 4 Yr Warranty
@@ -196,7 +188,7 @@ export const BatteryComparison: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
                 <label className={labelClass} htmlFor="cmp_company">
-                  Company Name <span className="text-[#588A22]">*</span>
+                  Company Name <span className="text-[#9FE059]">*</span>
                 </label>
                 <input
                   id="cmp_company"
@@ -211,7 +203,7 @@ export const BatteryComparison: React.FC = () => {
 
               <div>
                 <label className={labelClass} htmlFor="cmp_name">
-                  Customer Name <span className="text-gray-500 normal-case">(Optional)</span>
+                  Customer Name <span className="text-white/60 normal-case">(Optional)</span>
                 </label>
                 <input
                   id="cmp_name"
@@ -225,7 +217,7 @@ export const BatteryComparison: React.FC = () => {
 
               <div>
                 <label className={labelClass} htmlFor="cmp_phone">
-                  Phone / WhatsApp <span className="text-gray-500 normal-case">(Optional)</span>
+                  Phone / WhatsApp <span className="text-white/60 normal-case">(Optional)</span>
                 </label>
                 <input
                   id="cmp_phone"
@@ -239,7 +231,7 @@ export const BatteryComparison: React.FC = () => {
 
               <div>
                 <label className={labelClass} htmlFor="cmp_voltage">
-                  Voltage (V) <span className="text-[#588A22]">*</span>
+                  Voltage (V) <span className="text-[#9FE059]">*</span>
                 </label>
                 <input
                   id="cmp_voltage"
@@ -256,7 +248,7 @@ export const BatteryComparison: React.FC = () => {
 
               <div>
                 <label className={labelClass} htmlFor="cmp_capacity">
-                  Capacity (Ah) <span className="text-[#588A22]">*</span>
+                  Capacity (Ah) <span className="text-[#9FE059]">*</span>
                 </label>
                 <input
                   id="cmp_capacity"
@@ -273,7 +265,7 @@ export const BatteryComparison: React.FC = () => {
 
               <div>
                 <label className={labelClass} htmlFor="cmp_cost">
-                  Your Buying Cost (₹ / Battery) <span className="text-[#588A22]">*</span>
+                  Your Buying Cost (₹ / Battery) <span className="text-[#9FE059]">*</span>
                 </label>
                 <input
                   id="cmp_cost"
@@ -289,7 +281,7 @@ export const BatteryComparison: React.FC = () => {
 
               <div>
                 <label className={labelClass} htmlFor="cmp_qty">
-                  Quantity <span className="text-[#588A22]">*</span>
+                  Quantity <span className="text-[#9FE059]">*</span>
                 </label>
                 <input
                   id="cmp_qty"
@@ -308,7 +300,7 @@ export const BatteryComparison: React.FC = () => {
 
               <div className="sm:col-span-2 lg:col-span-2">
                 <label className={labelClass} htmlFor="cmp_warranty">
-                  Their Warranty in Years <span className="text-gray-500 normal-case">(Optional — leave blank if unsure)</span>
+                  Their Warranty in Years <span className="text-white/60 normal-case">(Optional — leave blank if unsure)</span>
                 </label>
                 <input
                   id="cmp_warranty"
