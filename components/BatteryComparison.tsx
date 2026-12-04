@@ -146,12 +146,12 @@ export const BatteryComparison: React.FC = () => {
             )}
           </div>
 
-          <div className="inline-flex p-0.5 rounded-full bg-black/65 border border-white/25 backdrop-blur-sm">
+          <div className="inline-flex p-1 rounded-full bg-black/70 border border-white/30 backdrop-blur-sm shadow-lg">
             <button
               type="button"
               onClick={() => handleChemistryToggle('LFP')}
-              className={`px-3 sm:px-4 py-1.5 rounded-full text-[10px] sm:text-xs font-extrabold uppercase tracking-wider transition-all ${
-                chemistry === 'LFP' ? 'bg-[#78AD3E] text-white shadow' : 'text-white/75 hover:text-white'
+              className={`px-4 sm:px-6 py-2 sm:py-2.5 rounded-full text-sm sm:text-base font-extrabold uppercase tracking-wider transition-all ${
+                chemistry === 'LFP' ? 'bg-[#78AD3E] text-white shadow' : 'text-white/80 hover:text-white'
               }`}
             >
               LFP • 6Y
@@ -159,8 +159,8 @@ export const BatteryComparison: React.FC = () => {
             <button
               type="button"
               onClick={() => handleChemistryToggle('NMC')}
-              className={`px-3 sm:px-4 py-1.5 rounded-full text-[10px] sm:text-xs font-extrabold uppercase tracking-wider transition-all ${
-                chemistry === 'NMC' ? 'bg-[#78AD3E] text-white shadow' : 'text-white/75 hover:text-white'
+              className={`px-4 sm:px-6 py-2 sm:py-2.5 rounded-full text-sm sm:text-base font-extrabold uppercase tracking-wider transition-all ${
+                chemistry === 'NMC' ? 'bg-[#78AD3E] text-white shadow' : 'text-white/80 hover:text-white'
               }`}
             >
               NMC • 4Y
