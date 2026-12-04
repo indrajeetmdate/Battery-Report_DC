@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
 import io
@@ -616,3 +616,120 @@ def get_unit_traceability(productId: str):
     except Exception as e:
         print(f"Error fetching unit traceability: {str(e)}")
         return {"found": False, "error": str(e)}
+
+
+PLANT_SUPABASE_SERVICE_KEY = os.environ.get(
+    "PLANT_SUPABASE_SERVICE_KEY",
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyAgCiAgICAicm9sZSI6ICJzZXJ2aWNlX3JvbGUiLAogICAgImlzcyI6ICJzdXBhYmFzZS1kZW1vIiwKICAgICJpYXQiOiAxNjQxNzY5MjAwLAogICAgImV4cCI6IDE3OTk1MzU2MDAKfQ.DaYlNEoUrrEn2Ig7tqibS-PHK5vgusbcbo7X36XVt4Q",
+)
+
+
+def _supabase_storage_upload(bucket: str, object_path: str, data: bytes, content_type: str = "application/pdf"):
+    import urllib.error
+    base = PLANT_SUPABASE_URL.rstrip("/")
+    # Ensure bucket exists (idempotent)
+    bucket_req = urllib.request.Request(
+        f"{base}/storage/v1/bucket",
+        data=json.dumps({"id": bucket, "name": bucket, "public": True}).encode("utf-8"),
+        headers={
+            "apikey": PLANT_SUPABASE_SERVICE_KEY,
+            "Authorization": f"Bearer {PLANT_SUPABASE_SERVICE_KEY}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(bucket_req, timeout=10):
+            pass
+    except urllib.error.HTTPError:
+        pass
+
+    upload_req = urllib.request.Request(
+        f"{base}/storage/v1/object/{bucket}/{object_path}",
+        data=data,
+        headers={
+            "apikey": PLANT_SUPABASE_SERVICE_KEY,
+            "Authorization": f"Bearer {PLANT_SUPABASE_SERVICE_KEY}",
+            "Content-Type": content_type,
+            "x-upsert": "true",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(upload_req, timeout=30) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _supabase_patch_finished_good(fg_id: str, unit_id: str, pdf_url: str, generated_at: int):
+    import urllib.parse
+    base = PLANT_SUPABASE_URL.rstrip("/")
+    rows = _supabase_get(f"finished_goods?id=eq.{urllib.parse.quote(fg_id, safe='')}&select=id,unitMetadata,unit_metadata")
+    if not rows:
+        return False
+    row = rows[0]
+    meta = dict(row.get("unitMetadata") or row.get("unit_metadata") or {})
+    unit_entry = dict(meta.get(unit_id) or {})
+    unit_entry["reportPdfUrl"] = pdf_url
+    unit_entry["reportGeneratedAt"] = generated_at
+    meta[unit_id] = unit_entry
+
+    patch_req = urllib.request.Request(
+        f"{base}/rest/v1/finished_goods?id=eq.{urllib.parse.quote(fg_id, safe='')}",
+        data=json.dumps({"unitMetadata": meta, "unit_metadata": meta}).encode("utf-8"),
+        headers={
+            "apikey": PLANT_SUPABASE_SERVICE_KEY,
+            "Authorization": f"Bearer {PLANT_SUPABASE_SERVICE_KEY}",
+            "Content-Type": "application/json",
+            "Prefer": "return=minimal",
+        },
+        method="PATCH",
+    )
+    with urllib.request.urlopen(patch_req, timeout=15):
+        return True
+
+
+@app.post("/api/save-report-pdf")
+async def save_report_pdf(request: Request, unitId: str = "", fileName: str = "", fgId: str = ""):
+    import re
+    import time
+
+    pdf_bytes = await request.body()
+    if not pdf_bytes:
+        raise HTTPException(status_code=400, detail="Empty PDF payload")
+
+    raw_id = (unitId or fileName or "").strip()
+    raw_id = re.sub(r"\.(xlsx|xls|csv|pdf)$", "", raw_id, flags=re.I).strip()
+    canonical_id = re.sub(r"[^a-zA-Z0-9_-]", "_", raw_id) or f"report_{int(time.time())}"
+    object_path = f"{canonical_id}.pdf"
+    bucket = "battery-reports"
+
+    try:
+        _supabase_storage_upload(bucket, object_path, pdf_bytes, "application/pdf")
+        public_url = f"{PLANT_SUPABASE_URL.rstrip('/')}/storage/v1/object/public/{bucket}/{object_path}"
+        generated_at = int(time.time() * 1000)
+
+        resolved_fg_id = (fgId or "").strip()
+        resolved_unit_id = (unitId or "").strip()
+        if not resolved_fg_id and raw_id:
+            trace = get_unit_traceability(raw_id)
+            if trace.get("found"):
+                resolved_fg_id = str(trace.get("finishedGoodId") or "")
+                resolved_unit_id = str(trace.get("unitId") or resolved_unit_id)
+
+        linked = False
+        if resolved_fg_id and resolved_unit_id:
+            try:
+                linked = _supabase_patch_finished_good(resolved_fg_id, resolved_unit_id, public_url, generated_at)
+            except Exception as patch_err:
+                print(f"Warning: could not patch finished_goods metadata: {patch_err}")
+
+        return {
+            "success": True,
+            "pdfUrl": public_url,
+            "unitId": resolved_unit_id or canonical_id,
+            "finishedGoodId": resolved_fg_id,
+            "linkedToFinishedGood": linked,
+            "sizeBytes": len(pdf_bytes),
+        }
+    except Exception as e:
+        print(f"Error saving report PDF: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to store report PDF: {str(e)}")

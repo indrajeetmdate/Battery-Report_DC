@@ -6,22 +6,25 @@ import QRCode from 'qrcode';
 import { BatterySpecs, ProcessedData } from '../types';
 import { COLORS, LOGO_URL, STAMP_URL } from '../constants';
 
-// Helper to load image and get dimensions
-const loadImage = (url: string): Promise<{ data: string, width: number, height: number } | null> => {
+// Helper to load and downscale image so PDF stays compact (KBs instead of MBs)
+const loadImage = (url: string, maxDim: number = 220): Promise<{ data: string, width: number, height: number } | null> => {
     return new Promise((resolve) => {
         const img = new Image();
         img.crossOrigin = 'Anonymous';
         img.src = url;
         img.onload = () => {
+            const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+            const targetW = Math.max(1, Math.round(img.width * scale));
+            const targetH = Math.max(1, Math.round(img.height * scale));
             const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
+            canvas.width = targetW;
+            canvas.height = targetH;
             const ctx = canvas.getContext('2d');
-            ctx?.drawImage(img, 0, 0);
+            ctx?.drawImage(img, 0, 0, targetW, targetH);
             resolve({
                 data: canvas.toDataURL('image/png'),
-                width: img.width,
-                height: img.height
+                width: targetW,
+                height: targetH
             });
         };
         img.onerror = () => {
@@ -31,23 +34,35 @@ const loadImage = (url: string): Promise<{ data: string, width: number, height: 
     });
 };
 
+export interface GeneratedPdfResult {
+    pdfUrl?: string;
+    unitId: string;
+    sizeBytes: number;
+    savedToServer: boolean;
+}
+
 export const generatePDF = async (
     specs: BatterySpecs,
     data: ProcessedData,
     chartElementIds: string[]
-) => {
-    const doc = new jsPDF();
+): Promise<GeneratedPdfResult> => {
+    const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+        compress: true
+    });
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
     const margin = 15;
 
-    const logoResult = await loadImage(LOGO_URL);
-    const stampResult = await loadImage(STAMP_URL);
+    const logoResult = await loadImage(LOGO_URL, 220);
+    const stampResult = await loadImage(STAMP_URL, 220);
 
     // Generate QR Code
     let qrCodeDataUrl = "";
     try {
-        qrCodeDataUrl = await QRCode.toDataURL(data.fileName, { width: 100, margin: 0 });
+        qrCodeDataUrl = await QRCode.toDataURL(data.fileName, { width: 120, margin: 0 });
     } catch (e) {
         console.warn("Failed to generate QR code", e);
     }
@@ -63,7 +78,7 @@ export const generatePDF = async (
             const ratio = logoResult.width / logoResult.height;
             const w = ratio >= 1 ? targetSize : targetSize * ratio;
             const h = ratio < 1 ? targetSize : targetSize / ratio;
-            doc.addImage(logoResult.data, 'PNG', margin, headerY, w, h);
+            doc.addImage(logoResult.data, 'PNG', margin, headerY, w, h, undefined, 'FAST');
         } else {
             doc.setTextColor(COLORS.primary);
             doc.setFontSize(14);
@@ -91,9 +106,9 @@ export const generatePDF = async (
         doc.setTextColor(COLORS.primary); // Green
         doc.text(seriesText, titleX + cnercellWidth, titleY);
 
-        // 3. QR Code (Left on subsequent pages? No, usually Right top on Page 1)
+        // 3. QR Code (Right top on Page 1)
         if (isFirstPage && qrCodeDataUrl) {
-            doc.addImage(qrCodeDataUrl, 'PNG', pageWidth - margin - targetSize, headerY, targetSize, targetSize);
+            doc.addImage(qrCodeDataUrl, 'PNG', pageWidth - margin - targetSize, headerY, targetSize, targetSize, undefined, 'FAST');
         }
 
         // Line
@@ -245,8 +260,8 @@ export const generatePDF = async (
         const el = document.getElementById(chartElementIds[i]);
         if (el) {
             try {
-                const canvas = await html2canvas(el, { scale: 2 });
-                const imgData = canvas.toDataURL('image/png');
+                const canvas = await html2canvas(el, { scale: 1.5, backgroundColor: '#ffffff' });
+                const imgData = canvas.toDataURL('image/jpeg', 0.78);
 
                 const col = i % 2;
                 const row = Math.floor(i / 2);
@@ -254,7 +269,7 @@ export const generatePDF = async (
                 const x = margin + (col * (chartWidth + margin / 2));
                 const y = yPos + (row * (chartHeight + 10));
 
-                doc.addImage(imgData, 'PNG', x, y, chartWidth, chartHeight);
+                doc.addImage(imgData, 'JPEG', x, y, chartWidth, chartHeight, undefined, 'FAST');
 
                 if (i === chartElementIds.length - 1) {
                     chartBottomY = y + chartHeight + 15;
@@ -324,22 +339,23 @@ export const generatePDF = async (
     // ================= SECTION 4 (Optional): BMS & Cell-Level Test Data =================
     let nextSectionNum = 4;
     if (trace && (trace.bms.length > 0 || trace.cells.length > 0)) {
+        const traceMargin = 10;
         doc.addPage();
-        yPos = 20;
+        yPos = 13;
 
-        doc.setFontSize(16);
+        doc.setFontSize(14);
         doc.setTextColor(COLORS.text);
         doc.setFont("helvetica", "normal");
-        doc.text(`${nextSectionNum}. BMS & Cell Traceability Data`, margin, yPos);
+        doc.text(`${nextSectionNum}. BMS & Cell Traceability Data`, traceMargin, yPos);
         nextSectionNum += 1;
-        yPos += 8;
+        yPos += 6;
 
         if (trace.bms.length > 0) {
-            doc.setFontSize(11);
+            doc.setFontSize(9.5);
             doc.setFont("helvetica", "bold");
             doc.setTextColor(COLORS.primary);
-            doc.text("BMS Used", margin, yPos);
-            yPos += 4;
+            doc.text("BMS Used", traceMargin, yPos);
+            yPos += 2.5;
 
             const bmsBody = trace.bms.map(b => [
                 b.name || 'BMS',
@@ -359,34 +375,35 @@ export const generatePDF = async (
                     fillColor: [51, 51, 51] as [number, number, number],
                     textColor: [255, 255, 255] as [number, number, number],
                     fontStyle: 'bold' as const,
-                    fontSize: 9,
+                    fontSize: 7.5,
+                    cellPadding: 1.5,
                 },
                 bodyStyles: {
                     textColor: COLORS.text,
-                    fontSize: 9,
-                    cellPadding: 2.5,
+                    fontSize: 7.5,
+                    cellPadding: 1.5,
                     lineColor: [200, 200, 200] as [number, number, number],
                     lineWidth: 0.1,
                 },
                 columnStyles: {
                     0: { fillColor: [237, 247, 224] as [number, number, number], fontStyle: 'bold' as const },
                 },
-                margin: { left: margin, right: margin, bottom: 20 },
+                margin: { left: traceMargin, right: traceMargin, top: 12, bottom: 14 },
             });
 
-            yPos = (doc as any).lastAutoTable.finalY + 10;
+            yPos = (doc as any).lastAutoTable.finalY + 5;
         }
 
         if (trace.cells.length > 0) {
-            if (yPos > pageHeight - 50) {
+            if (yPos > pageHeight - 40) {
                 doc.addPage();
-                yPos = 20;
+                yPos = 13;
             }
-            doc.setFontSize(11);
+            doc.setFontSize(9.5);
             doc.setFont("helvetica", "bold");
             doc.setTextColor(COLORS.primary);
-            doc.text(`Cell-Level Test Data (${trace.cells.length} Cells)`, margin, yPos);
-            yPos += 5;
+            doc.text(`Cell-Level Test Data (${trace.cells.length} Cells)`, traceMargin, yPos);
+            yPos += 4;
 
             if (trace.summary) {
                 const parts: string[] = [];
@@ -400,24 +417,29 @@ export const generatePDF = async (
                     parts.push(`Voltage Avg: ${trace.summary.avgVoltage} V`);
                 }
                 if (parts.length > 0) {
-                    doc.setFontSize(8.5);
+                    doc.setFontSize(7.5);
                     doc.setFont("helvetica", "normal");
                     doc.setTextColor(COLORS.accent);
-                    doc.text(parts.join('  |  '), margin, yPos);
-                    yPos += 5;
+                    doc.text(parts.join('  |  '), traceMargin, yPos);
+                    yPos += 3.5;
                 }
             }
 
-            const cellBody = trace.cells.map((c, idx) => [
-                String(idx + 1),
-                c.serialNumber,
-                `${c.batchName}${c.makeModel ? ` (${c.makeModel.trim()})` : ''}`,
-                c.capacityFormatted || '-',
-                c.resistance !== null && c.resistance !== undefined ? `${c.resistance} mOhm` : '-',
-                c.voltage !== null && c.voltage !== undefined ? `${c.voltage} V` : '-',
-                c.grade ? `Grade ${c.grade}` : '-',
-            ]);
+            const cellBody = trace.cells.map((c, idx) => {
+                const rawBatch = `${c.batchName}${c.makeModel ? ` (${c.makeModel.trim()})` : ''}`;
+                const batchLabel = rawBatch.length > 34 ? `${rawBatch.slice(0, 31)}...` : rawBatch;
+                return [
+                    String(idx + 1),
+                    c.serialNumber,
+                    batchLabel,
+                    c.capacityFormatted || '-',
+                    c.resistance !== null && c.resistance !== undefined ? `${c.resistance} mOhm` : '-',
+                    c.voltage !== null && c.voltage !== undefined ? `${c.voltage} V` : '-',
+                    c.grade ? `Grade ${c.grade}` : '-',
+                ];
+            });
 
+            // Compact single-line rows (~4.2mm/row) fit >= 45 rows on page 1 and 55+ rows on continuation pages
             autoTable(doc, {
                 startY: yPos,
                 head: [['#', 'Cell Serial Number', 'Cell Batch / Make', 'Capacity', 'IR (mOhm)', 'Voltage (V)', 'Grade']],
@@ -427,20 +449,29 @@ export const generatePDF = async (
                     fillColor: [51, 51, 51] as [number, number, number],
                     textColor: [255, 255, 255] as [number, number, number],
                     fontStyle: 'bold' as const,
-                    fontSize: 8.5,
+                    fontSize: 7.5,
+                    cellPadding: { top: 1.2, bottom: 1.2, left: 1.2, right: 1.2 },
+                    minCellHeight: 5.2,
                 },
                 bodyStyles: {
                     textColor: COLORS.text,
-                    fontSize: 8,
-                    cellPadding: 2,
+                    fontSize: 6.8,
+                    cellPadding: { top: 0.65, bottom: 0.65, left: 1.2, right: 1.2 },
+                    minCellHeight: 4.0,
+                    overflow: 'ellipsize' as const,
                     lineColor: [210, 210, 210] as [number, number, number],
                     lineWidth: 0.1,
                 },
                 columnStyles: {
-                    0: { cellWidth: 10, halign: 'center' as const, fillColor: [248, 250, 246] as [number, number, number] },
-                    1: { fontStyle: 'bold' as const, fillColor: [237, 247, 224] as [number, number, number] },
+                    0: { cellWidth: 8, halign: 'center' as const, fillColor: [248, 250, 246] as [number, number, number] },
+                    1: { cellWidth: 36, fontStyle: 'bold' as const, fillColor: [237, 247, 224] as [number, number, number] },
+                    2: { cellWidth: 58 },
+                    3: { cellWidth: 36 },
+                    4: { cellWidth: 18 },
+                    5: { cellWidth: 18 },
+                    6: { cellWidth: 16 },
                 },
-                margin: { left: margin, right: margin, bottom: 20 },
+                margin: { left: traceMargin, right: traceMargin, top: 12, bottom: 14 },
             });
         }
     }
@@ -558,7 +589,7 @@ export const generatePDF = async (
     if (stampResult) {
         const stampSize = 25;
         // Position right aligned, vertically centered with text block roughly
-        doc.addImage(stampResult.data, 'PNG', pageWidth - margin - stampSize - 10, warrantyY - 5, stampSize, stampSize);
+        doc.addImage(stampResult.data, 'PNG', pageWidth - margin - stampSize - 10, warrantyY - 5, stampSize, stampSize, undefined, 'FAST');
     } else {
         doc.text("[Authorized QC Stamp]", pageWidth - margin - 50, warrantyY);
     }
@@ -569,6 +600,39 @@ export const generatePDF = async (
         addFooter(p);
     }
 
+    const unitId = trace?.unitId || data.fileName || 'Battery_Report';
+    const pdfBlob = doc.output('blob');
     doc.save(`${data.fileName || 'Battery_Report'}.pdf`);
+
+    // Auto-upload generated PDF to server storage and link to finished_goods
+    try {
+        const qs = new URLSearchParams({
+            unitId,
+            fileName: data.fileName || '',
+            fgId: trace?.finishedGoodId || '',
+        });
+        const uploadRes = await fetch(`/api/save-report-pdf?${qs.toString()}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/pdf' },
+            body: pdfBlob,
+        });
+        if (uploadRes.ok) {
+            const uploadJson = await uploadRes.json();
+            return {
+                pdfUrl: uploadJson.pdfUrl,
+                unitId: uploadJson.unitId || unitId,
+                sizeBytes: uploadJson.sizeBytes || pdfBlob.size,
+                savedToServer: Boolean(uploadJson.success),
+            };
+        }
+    } catch (uploadErr) {
+        console.warn('Auto-saving report PDF to server failed:', uploadErr);
+    }
+
+    return {
+        unitId,
+        sizeBytes: pdfBlob.size,
+        savedToServer: false,
+    };
 };
 

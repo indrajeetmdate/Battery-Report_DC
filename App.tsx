@@ -9,6 +9,7 @@ import { PartnerPortal } from './components/PartnerPortal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { parseExcelFile } from './services/excelService';
 import { generatePDF } from './services/pdfService';
+import QRCode from 'qrcode';
 import { BatterySpecs, ProcessedData } from './types';
 import { DEFAULT_SPECS, LOGO_URL } from './constants';
 import { ChevronLeft, FileText, Settings, LayoutDashboard, Wrench } from 'lucide-react';
@@ -23,11 +24,18 @@ const App: React.FC = () => {
   const [specs, setSpecs] = useState<BatterySpecs>(DEFAULT_SPECS);
   const [data, setData] = useState<ProcessedData | null>(null);
   const [initialSearchTerm, setInitialSearchTerm] = useState('');
+  const [savedReportInfo, setSavedReportInfo] = useState<{
+    pdfUrl: string;
+    qrDataUrl: string;
+    unitId: string;
+    sizeKb: number;
+  } | null>(null);
 
   const autoSearchedRef = useRef<string | null>(null);
 
   const handleProductSearch = async (productId: string) => {
     setLoading(true);
+    setSavedReportInfo(null);
     try {
       const [reportRes, traceRes] = await Promise.all([
         fetch(`/api/fetch-report?productId=${encodeURIComponent(productId)}`),
@@ -91,7 +99,34 @@ const App: React.FC = () => {
     setLoading(true);
     setTimeout(async () => {
       try {
-        await generatePDF(specs, data, ['chart-capacity', 'chart-voltage', 'chart-current', 'chart-temperature']);
+        const result = await generatePDF(specs, data, ['chart-capacity', 'chart-voltage', 'chart-current', 'chart-temperature']);
+        if (result?.pdfUrl) {
+          let qrDataUrl = '';
+          try {
+            qrDataUrl = await QRCode.toDataURL(result.pdfUrl, { width: 220, margin: 1 });
+          } catch (e) {
+            console.warn('QR generation failed:', e);
+          }
+          setSavedReportInfo({
+            pdfUrl: result.pdfUrl,
+            qrDataUrl,
+            unitId: result.unitId,
+            sizeKb: Math.max(1, Math.round((result.sizeBytes || 0) / 1024)),
+          });
+          try {
+            if (window.parent && window.parent !== window) {
+              window.parent.postMessage(
+                {
+                  type: 'DC_REPORT_PDF_SAVED',
+                  unitId: result.unitId,
+                  pdfUrl: result.pdfUrl,
+                  fgId: data.traceability?.finishedGoodId || '',
+                },
+                '*'
+              );
+            }
+          } catch {}
+        }
       } catch (error) {
         console.error('PDF Generation failed:', error);
         alert('Failed to generate PDF. Please try again.');
@@ -363,6 +398,45 @@ const App: React.FC = () => {
                     </Button>
                   </div>
                 </div>
+
+                {savedReportInfo && (
+                  <div className="mb-8 bg-white border-2 border-[#78AD3E] rounded-3xl p-6 shadow-[6px_6px_0_0_#78AD3E] flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div className="space-y-1.5 text-center sm:text-left">
+                      <span className="inline-block px-3 py-0.5 rounded-full bg-green-100 text-[#41463F] text-xs font-black uppercase tracking-wider">
+                        ✓ Saved on Server ({savedReportInfo.sizeKb} KB)
+                      </span>
+                      <h3 className="text-lg font-black text-[#1A1C19]">
+                        Official Report PDF &amp; QR Ready — {savedReportInfo.unitId}
+                      </h3>
+                      <p className="text-xs font-mono text-gray-600 break-all max-w-xl">
+                        {savedReportInfo.pdfUrl}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                        <a
+                          href={savedReportInfo.pdfUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-1.5 rounded-full bg-[#78AD3E] hover:bg-[#1A1C19] text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                        >
+                          Open Server PDF ↗
+                        </a>
+                        <button
+                          onClick={() => navigator.clipboard?.writeText(savedReportInfo.pdfUrl)}
+                          className="px-4 py-1.5 rounded-full border-2 border-[#1A1C19] text-[#1A1C19] hover:bg-[#1A1C19] hover:text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                        >
+                          Copy PDF Link
+                        </button>
+                      </div>
+                    </div>
+                    {savedReportInfo.qrDataUrl && (
+                      <div className="flex flex-col items-center bg-gray-50 p-3 rounded-2xl border border-gray-200 shrink-0">
+                        <img src={savedReportInfo.qrDataUrl} alt="Report PDF QR" className="w-28 h-28" />
+                        <span className="text-[10px] font-bold text-gray-500 uppercase mt-1">Scan for PDF Report</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <Dashboard data={data} />
               </div>
             )}
