@@ -121,14 +121,14 @@ export const BatteryComparison: React.FC = () => {
 
   return (
     <div className="relative min-h-[calc(100vh-5rem)] -mx-4 sm:-mx-6 lg:-mx-8 -my-8 px-4 sm:px-6 lg:px-8 py-10 overflow-hidden bg-[#F5F4EF] text-[#1A1C19]">
-      {/* Fullscreen Looping Muted Background Video — Crisp & Clearly Visible */}
+      {/* Fullscreen Looping Muted Background Video — Uncropped (object-contain) */}
       <video
         src="/dc-battery-bg.mp4"
         autoPlay
         loop
         muted
         playsInline
-        className="fixed inset-0 w-full h-full object-cover opacity-100 pointer-events-none z-0"
+        className="fixed inset-0 w-full h-full object-contain object-center opacity-100 pointer-events-none z-0"
       />
       {/* Light Translucent Scrim so Video Shines Through Clearly */}
       <div
