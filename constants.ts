@@ -26,7 +26,7 @@ export const DEFAULT_SPECS: BatterySpecs = {
   applications: [],
   terminalType: 'Spot Welded Nickel / M6 Bolted',
   dimensions: '(L) x (W) x (H) mm',
-  weight: 'numeric entry kg'
+  weight: '0.75 kg'
 };
 
 export const CELL_SPECS: Record<string, { capacity: number, weight: number }> = {

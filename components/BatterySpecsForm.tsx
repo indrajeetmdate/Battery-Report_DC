@@ -9,6 +9,15 @@ interface BatterySpecsFormProps {
 }
 
 export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({ specs, onChange }) => {
+  const [isManualWeight, setIsManualWeight] = React.useState(false);
+
+  const getCalculatedWeight = (cellType: string, series: number, parallel: number): string | null => {
+    const cellSpec = CELL_SPECS[cellType];
+    if (!cellSpec) return null;
+    const totalWeight = cellSpec.weight * series * parallel * 1.3;
+    return `${totalWeight.toFixed(2)} kg`;
+  };
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target;
     let newValue: any = value;
@@ -23,6 +32,26 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({ specs, onCha
     };
 
     updateDependentFields(updatedSpecs, name, newValue);
+  };
+
+  const handleWeightChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    setIsManualWeight(true);
+    onChange({
+      ...specs,
+      weight: raw === '' ? '' : `${raw} kg`
+    });
+  };
+
+  const handleResetWeight = () => {
+    const calculated = getCalculatedWeight(specs.cellType, Number(specs.series) || 0, Number(specs.parallel) || 0);
+    setIsManualWeight(false);
+    if (calculated) {
+      onChange({
+        ...specs,
+        weight: calculated
+      });
+    }
   };
 
   const handleAppChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -62,10 +91,13 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({ specs, onCha
         // Capacity = Cell Capacity * Parallel
         currentSpecs.ratedCapacity = Number((cellSpec.capacity * parallel).toFixed(1));
 
-        // Weight = Cell Weight * Total Cells (S * P)
-        // We format it as a string "XX.X kg"
-        const totalWeight = cellSpec.weight * series * parallel;
-        currentSpecs.weight = `${totalWeight.toFixed(2)} kg`;
+        // Weight = Cell Weight * Total Cells (S * P) * 1.3 (unless manually overridden)
+        if (!isManualWeight) {
+          const calculatedWeight = getCalculatedWeight(cellType, series, parallel);
+          if (calculatedWeight) {
+            currentSpecs.weight = calculatedWeight;
+          }
+        }
       }
 
       // 3. Life Cycle & Warranty Logic
@@ -203,6 +235,33 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({ specs, onCha
             readOnly
             disabled
             className={disabledInputClass}
+          />
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 ml-4">
+              Weight (kg) {isManualWeight ? '(Manual)' : '(Auto 1.3×)'}
+            </label>
+            {isManualWeight && (
+              <button
+                type="button"
+                onClick={handleResetWeight}
+                className="text-xs font-bold text-[#78AD3E] hover:underline mr-2"
+              >
+                Reset to 1.3×
+              </button>
+            )}
+          </div>
+          <input
+            type="number"
+            name="weight"
+            step="0.01"
+            min="0"
+            placeholder="Enter weight in kg"
+            value={specs.weight ? specs.weight.replace(/\s*kg$/i, '') : ''}
+            onChange={handleWeightChange}
+            className={inputClass}
           />
         </div>
 
