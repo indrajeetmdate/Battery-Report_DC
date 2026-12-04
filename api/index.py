@@ -3,6 +3,7 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
 import io
 import os
+import re
 import urllib.request
 import json
 import smtplib
@@ -659,7 +660,28 @@ def _supabase_storage_upload(bucket: str, object_path: str, data: bytes, content
         return json.loads(resp.read().decode("utf-8"))
 
 
-def _supabase_patch_finished_good(fg_id: str, unit_id: str, pdf_url: str, generated_at: int):
+def _parse_positive_number(raw_val: str):
+    if not raw_val:
+        return None
+    m = re.search(r"([0-9]+(?:\.[0-9]+)?)", str(raw_val))
+    if not m:
+        return None
+    try:
+        num = float(m.group(1))
+        if num > 0:
+            return int(num) if num.is_integer() else num
+    except Exception:
+        return None
+    return None
+
+
+def _supabase_patch_finished_good(
+    fg_id: str,
+    unit_id: str,
+    pdf_url: str,
+    generated_at: int,
+    extra_specs: dict | None = None,
+):
     import urllib.parse
     base = PLANT_SUPABASE_URL.rstrip("/")
     rows = _supabase_get(f"finished_goods?id=eq.{urllib.parse.quote(fg_id, safe='')}&select=id,unitMetadata,unit_metadata")
@@ -670,6 +692,14 @@ def _supabase_patch_finished_good(fg_id: str, unit_id: str, pdf_url: str, genera
     unit_entry = dict(meta.get(unit_id) or {})
     unit_entry["reportPdfUrl"] = pdf_url
     unit_entry["reportGeneratedAt"] = generated_at
+    if extra_specs:
+        manual_override = unit_entry.get("specsSource") == "manual"
+        for k, v in extra_specs.items():
+            if v is not None and (not manual_override or not unit_entry.get(k)):
+                unit_entry[k] = v
+        if not manual_override and any(v is not None for v in extra_specs.values()):
+            unit_entry["specsSource"] = "report"
+            unit_entry.setdefault("itemType", "Battery")
     meta[unit_id] = unit_entry
 
     patch_req = urllib.request.Request(
@@ -688,7 +718,17 @@ def _supabase_patch_finished_good(fg_id: str, unit_id: str, pdf_url: str, genera
 
 
 @app.post("/api/save-report-pdf")
-async def save_report_pdf(request: Request, unitId: str = "", fileName: str = "", fgId: str = ""):
+async def save_report_pdf(
+    request: Request,
+    unitId: str = "",
+    fileName: str = "",
+    fgId: str = "",
+    voltage: str = "",
+    capacity: str = "",
+    energy: str = "",
+    weight: str = "",
+    chemistry: str = "",
+):
     import re
     import time
 
@@ -701,6 +741,14 @@ async def save_report_pdf(request: Request, unitId: str = "", fileName: str = ""
     canonical_id = re.sub(r"[^a-zA-Z0-9_-]", "_", raw_id) or f"report_{int(time.time())}"
     object_path = f"{canonical_id}.pdf"
     bucket = "battery-reports"
+
+    extra_specs = {
+        "voltage": _parse_positive_number(voltage),
+        "capacity": _parse_positive_number(capacity),
+        "energyWh": _parse_positive_number(energy),
+        "weight": _parse_positive_number(weight),
+        "chemistry": chemistry.strip().upper() if chemistry and chemistry.strip().upper() in ("LFP", "NMC") else None,
+    }
 
     try:
         _supabase_storage_upload(bucket, object_path, pdf_bytes, "application/pdf")
@@ -718,7 +766,13 @@ async def save_report_pdf(request: Request, unitId: str = "", fileName: str = ""
         linked = False
         if resolved_fg_id and resolved_unit_id:
             try:
-                linked = _supabase_patch_finished_good(resolved_fg_id, resolved_unit_id, public_url, generated_at)
+                linked = _supabase_patch_finished_good(
+                    resolved_fg_id,
+                    resolved_unit_id,
+                    public_url,
+                    generated_at,
+                    extra_specs=extra_specs,
+                )
             except Exception as patch_err:
                 print(f"Warning: could not patch finished_goods metadata: {patch_err}")
 

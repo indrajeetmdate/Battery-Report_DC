@@ -121,6 +121,7 @@ const App: React.FC = () => {
                   unitId: result.unitId,
                   pdfUrl: result.pdfUrl,
                   fgId: data.traceability?.finishedGoodId || '',
+                  specs: result.specs,
                 },
                 '*'
               );

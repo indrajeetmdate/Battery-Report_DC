@@ -34,12 +34,30 @@ const loadImage = (url: string, maxDim: number = 220): Promise<{ data: string, w
     });
 };
 
+export interface GeneratedPdfSpecs {
+    voltage?: number;
+    capacity?: number;
+    energyWh?: number;
+    weight?: number;
+    chemistry?: 'LFP' | 'NMC';
+}
+
 export interface GeneratedPdfResult {
     pdfUrl?: string;
     unitId: string;
     sizeBytes: number;
     savedToServer: boolean;
+    specs?: GeneratedPdfSpecs;
 }
+
+const parsePositiveFloat = (val?: string | number | null): number | undefined => {
+    if (typeof val === 'number') return Number.isFinite(val) && val > 0 ? val : undefined;
+    if (!val) return undefined;
+    const match = String(val).match(/([0-9]+(?:\.[0-9]+)?)/);
+    if (!match) return undefined;
+    const parsed = parseFloat(match[1]);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+};
 
 export const generatePDF = async (
     specs: BatterySpecs,
@@ -604,12 +622,25 @@ export const generatePDF = async (
     const pdfBlob = doc.output('blob');
     doc.save(`${data.fileName || 'Battery_Report'}.pdf`);
 
+    const resolvedSpecs: GeneratedPdfSpecs = {
+        voltage: parsePositiveFloat(specs.nominalVoltage),
+        capacity: parsePositiveFloat(specs.ratedCapacity),
+        energyWh: parsePositiveFloat(energy),
+        weight: parsePositiveFloat(specs.weight),
+        chemistry: specs.chemistry,
+    };
+
     // Auto-upload generated PDF to server storage and link to finished_goods
     try {
         const qs = new URLSearchParams({
             unitId,
             fileName: data.fileName || '',
             fgId: trace?.finishedGoodId || '',
+            voltage: resolvedSpecs.voltage !== undefined ? String(resolvedSpecs.voltage) : '',
+            capacity: resolvedSpecs.capacity !== undefined ? String(resolvedSpecs.capacity) : '',
+            energy: resolvedSpecs.energyWh !== undefined ? String(resolvedSpecs.energyWh) : '',
+            weight: resolvedSpecs.weight !== undefined ? String(resolvedSpecs.weight) : '',
+            chemistry: resolvedSpecs.chemistry || '',
         });
         const uploadRes = await fetch(`/api/save-report-pdf?${qs.toString()}`, {
             method: 'POST',
@@ -623,6 +654,7 @@ export const generatePDF = async (
                 unitId: uploadJson.unitId || unitId,
                 sizeBytes: uploadJson.sizeBytes || pdfBlob.size,
                 savedToServer: Boolean(uploadJson.success),
+                specs: resolvedSpecs,
             };
         }
     } catch (uploadErr) {
@@ -633,6 +665,7 @@ export const generatePDF = async (
         unitId,
         sizeBytes: pdfBlob.size,
         savedToServer: false,
+        specs: resolvedSpecs,
     };
 };
 
