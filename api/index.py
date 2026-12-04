@@ -10,6 +10,7 @@ import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from pydantic import BaseModel
+from typing import Optional
 
 class BookingNotification(BaseModel):
     customer_name: str
@@ -787,3 +788,72 @@ async def save_report_pdf(
     except Exception as e:
         print(f"Error saving report PDF: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Failed to store report PDF: {str(e)}")
+
+
+class ComparisonWhatsAppNotification(BaseModel):
+    customer_name: Optional[str] = ""
+    phone_number: Optional[str] = ""
+    company_name: str
+    voltage: float
+    capacity: float
+    buying_cost: float
+    quantity: int = 1
+    their_warranty_years: Optional[float] = None
+    chemistry: str = "LFP"
+    dc_total_cost: int
+    dc_warranty_years: int
+    dc_cost_per_year: int
+    their_cost_per_year: Optional[int] = None
+
+
+@app.post("/api/notify-whatsapp-comparison")
+def notify_whatsapp_comparison(data: ComparisonWhatsAppNotification):
+    access_token = os.environ.get("WHATSAPP_ACCESS_TOKEN")
+    phone_number_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID")
+    target_phone = "918956340980"
+
+    if not access_token or not phone_number_id:
+        print("Warning: WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID is not set.")
+        return {"status": "skipped", "reason": "WhatsApp bot credentials not configured"}
+
+    their_warranty = (
+        f"{data.their_warranty_years:g} yrs"
+        if data.their_warranty_years and data.their_warranty_years > 0
+        else "Unknown"
+    )
+    their_per_yr = f"Rs. {data.their_cost_per_year:,}/yr" if data.their_cost_per_year else "N/A"
+    their_total = int(round(data.buying_cost * data.quantity))
+
+    text_body = (
+        "⚡ *New Battery Comparison Lead*\n"
+        f"*Company:* {data.company_name}\n"
+        f"*Customer:* {data.customer_name or 'N/A'}\n"
+        f"*Phone:* {data.phone_number or 'N/A'}\n"
+        f"*Pack:* {data.voltage:g}V {data.capacity:g}Ah × {data.quantity} ({data.chemistry})\n\n"
+        f"🔴 *Their Battery:* Rs. {their_total:,} ({their_warranty}, {their_per_yr})\n"
+        f"🟢 *DC Energy:* Rs. {data.dc_total_cost:,} + GST ({data.dc_warranty_years} yrs, Rs. {data.dc_cost_per_year:,}/yr)"
+    )
+
+    url = f"https://graph.facebook.com/v19.0/{phone_number_id}/messages"
+    payload = {
+        "messaging_product": "whatsapp",
+        "to": target_phone,
+        "type": "text",
+        "text": {"body": text_body},
+    }
+
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {access_token}",
+        },
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=10) as response:
+            return {"status": "success", "code": response.getcode()}
+    except Exception as e:
+        print(f"WhatsApp DC Bot notify error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to send WhatsApp notification: {str(e)}")

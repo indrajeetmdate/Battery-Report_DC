@@ -7,6 +7,7 @@ import { WarrantyRegistrationForm } from './components/WarrantyRegistrationForm'
 import { BookCheckupForm } from './components/BookCheckupForm';
 import { PartnerPortal } from './components/PartnerPortal';
 import { AdminDashboard } from './components/AdminDashboard';
+import { BatteryComparison } from './components/BatteryComparison';
 import { parseExcelFile } from './services/excelService';
 import { generatePDF } from './services/pdfService';
 import QRCode from 'qrcode';
@@ -186,6 +187,13 @@ const App: React.FC = () => {
               >
                 Partner Network
               </Link>
+              <Link 
+                to="/compare"
+                onClick={() => setStep(1)}
+                className={`text-sm font-semibold transition-colors ${mode === 'compare' ? 'text-[#78AD3E]' : 'text-gray-500 hover:text-gray-900'}`}
+              >
+                Battery Comparison
+              </Link>
               <a 
                 href="https://cnergy.co.in/"
                 target="_blank"
@@ -229,6 +237,7 @@ const App: React.FC = () => {
                  <option value="report">Report Generation</option>
                  <option value="booking">Free Checkup</option>
                  <option value="partner">Partner Network</option>
+                 <option value="compare">Battery Comparison</option>
                  <option value="website">DC Website ↗</option>
                </select>
             </div>
@@ -324,6 +333,9 @@ const App: React.FC = () => {
               <AdminDashboard />
             </div>
           } />
+
+          {/* ===== BATTERY COMPARISON MODE ===== */}
+          <Route path="/compare" element={<BatteryComparison />} />
 
           {/* ===== REPORT MODE ===== */}
           <Route path="/report" element={
