@@ -6,11 +6,10 @@ import {
   calculateComparison,
   submitComparisonLead,
 } from '../services/comparisonService';
-import { generateComparisonPDF } from '../services/comparisonPdfService';
 import {
   ShieldCheck,
-  Download,
   MessageCircle,
+  Phone,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
@@ -35,7 +34,6 @@ export const BatteryComparison: React.FC = () => {
 
   const [submittedInput, setSubmittedInput] = useState<BatteryComparisonInput | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [formError, setFormError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -90,17 +88,6 @@ export const BatteryComparison: React.FC = () => {
     setChemistry(nextChem);
     if (submittedInput) {
       setSubmittedInput({ ...submittedInput, chemistry: nextChem });
-    }
-  };
-
-  const handleDownloadPdf = async () => {
-    if (!submittedInput) return;
-    setIsDownloadingPdf(true);
-    try {
-      const metrics = calculateComparison(submittedInput);
-      await generateComparisonPDF(submittedInput, metrics);
-    } finally {
-      setIsDownloadingPdf(false);
     }
   };
 
@@ -431,28 +418,26 @@ export const BatteryComparison: React.FC = () => {
               </div>
             </div>
 
-            {/* Compact Action Row */}
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
-              <button
-                type="button"
-                onClick={handleDownloadPdf}
-                disabled={isDownloadingPdf}
-                className="py-2.5 sm:py-3.5 px-3 rounded-full bg-white text-[#0A0C0A] hover:bg-[#9FE059] font-black text-[11px] sm:text-sm uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow disabled:opacity-60"
-              >
-                <Download className="w-4 h-4" />
-                {isDownloadingPdf ? 'Saving...' : 'Download PDF'}
-              </button>
-
+            {/* Centered Action Buttons: WhatsApp Quote + Call Us Below */}
+            <div className="flex flex-col items-center justify-center gap-2.5">
               <a
                 href={`https://wa.me/918956340980?text=${encodeURIComponent(
                   `Hi DC Energy, I just compared a ${submittedInput.voltage}V ${submittedInput.capacity}Ah (${submittedInput.quantity}x) ${submittedInput.chemistry} battery for ${submittedInput.company_name}. Please share a formal quote.`
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="py-2.5 sm:py-3.5 px-3 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-[#0A0C0A] font-black text-[11px] sm:text-sm uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow"
+                className="w-full max-w-xs py-2.5 sm:py-3 px-6 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-[#0A0C0A] font-black text-xs sm:text-sm uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg"
               >
                 <MessageCircle className="w-4 h-4" />
                 WhatsApp Quote
+              </a>
+
+              <a
+                href="tel:+918956340980"
+                className="w-full max-w-xs py-2.5 sm:py-3 px-6 rounded-full bg-white text-[#0A0C0A] hover:bg-[#9FE059] font-black text-xs sm:text-sm uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg"
+              >
+                <Phone className="w-4 h-4" />
+                Call Us
               </a>
             </div>
 
