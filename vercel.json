@@ -1,5 +1,16 @@
 {
   "rewrites": [
+    {
+      "source": "/compare",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|TelegramBot).*"
+        }
+      ],
+      "destination": "/api/index.py"
+    },
     { "source": "/api/(.*)", "destination": "/api/index.py" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]

@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
 import io
@@ -857,3 +858,33 @@ def notify_whatsapp_comparison(data: ComparisonWhatsAppNotification):
     except Exception as e:
         print(f"WhatsApp DC Bot notify error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Failed to send WhatsApp notification: {str(e)}")
+
+
+COMPARE_OG_TITLE = "⚡ Are You Overpaying 2X for Your Battery?"
+COMPARE_OG_DESCRIPTION = "Compare your yearly battery cost vs DC Energy (6-Yr Warranty) in 10 sec →"
+COMPARE_OG_IMAGE = "https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energyfull_black_bg_.png"
+
+
+@app.get("/compare", response_class=HTMLResponse)
+@app.get("/api/compare-meta", response_class=HTMLResponse)
+def compare_meta():
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>{COMPARE_OG_TITLE}</title>
+    <meta name="description" content="{COMPARE_OG_DESCRIPTION}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DC Energy" />
+    <meta property="og:url" content="https://support.cnergy.co.in/compare" />
+    <meta property="og:title" content="{COMPARE_OG_TITLE}" />
+    <meta property="og:description" content="{COMPARE_OG_DESCRIPTION}" />
+    <meta property="og:image" content="{COMPARE_OG_IMAGE}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="{COMPARE_OG_TITLE}" />
+    <meta name="twitter:description" content="{COMPARE_OG_DESCRIPTION}" />
+    <meta name="twitter:image" content="{COMPARE_OG_IMAGE}" />
+  </head>
+  <body></body>
+</html>"""
+    return HTMLResponse(content=html, status_code=200)
