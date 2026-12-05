@@ -883,7 +883,7 @@ def compare_meta():
     <meta property="og:image" content="{COMPARE_OG_IMAGE}" />
     <meta property="og:image:secure_url" content="{COMPARE_OG_IMAGE}" />
     <meta property="og:image:type" content="image/jpeg" />
-    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:width" content="630" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="{COMPARE_OG_TITLE}" />
