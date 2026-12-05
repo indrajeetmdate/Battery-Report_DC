@@ -862,7 +862,7 @@ def notify_whatsapp_comparison(data: ComparisonWhatsAppNotification):
 
 COMPARE_OG_TITLE = "⚡ Are You Overpaying 2X for Your Battery?"
 COMPARE_OG_DESCRIPTION = "Compare your yearly battery cost vs DC Energy (6-Yr Warranty) in 10 sec →"
-COMPARE_OG_IMAGE = "https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energyfull_black_bg_.png"
+COMPARE_OG_IMAGE = "https://support.cnergy.co.in/og-compare.jpg"
 
 
 @app.get("/compare", response_class=HTMLResponse)
@@ -880,6 +880,10 @@ def compare_meta():
     <meta property="og:title" content="{COMPARE_OG_TITLE}" />
     <meta property="og:description" content="{COMPARE_OG_DESCRIPTION}" />
     <meta property="og:image" content="{COMPARE_OG_IMAGE}" />
+    <meta property="og:image:secure_url" content="{COMPARE_OG_IMAGE}" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="{COMPARE_OG_TITLE}" />
     <meta name="twitter:description" content="{COMPARE_OG_DESCRIPTION}" />
