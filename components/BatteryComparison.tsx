@@ -124,9 +124,14 @@ export const BatteryComparison: React.FC = () => {
       />
 
       <div className="relative z-10 max-w-4xl w-full mx-auto flex flex-col justify-between h-full gap-2 sm:gap-4">
-        {/* Top Bar: Back + Chemistry Toggle */}
+        {/* Top Bar: Logo + Back + Chemistry Toggle */}
         <div className="flex items-center justify-between gap-2 flex-shrink-0">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <img
+              src="https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energyfull_black_bg_.png"
+              alt="DC Energy"
+              className="h-8 sm:h-10 w-auto object-contain flex-shrink-0"
+            />
             <button
               type="button"
               onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
