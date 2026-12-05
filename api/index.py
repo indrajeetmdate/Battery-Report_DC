@@ -860,7 +860,7 @@ def notify_whatsapp_comparison(data: ComparisonWhatsAppNotification):
         raise HTTPException(status_code=500, detail=f"Failed to send WhatsApp notification: {str(e)}")
 
 
-COMPARE_OG_TITLE = "⚡ Are You Overpaying 2X for Your Battery?"
+COMPARE_OG_TITLE = "🔋 Are You Overpaying 2X for Your Battery?"
 COMPARE_OG_DESCRIPTION = "Compare your yearly battery cost vs DC Energy (6-Yr Warranty) in 10 sec →"
 COMPARE_OG_IMAGE = "https://support.cnergy.co.in/og-compare.jpg"
 
@@ -872,6 +872,7 @@ def compare_meta():
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="https://support.cnergy.co.in/favicon.png" />
     <title>{COMPARE_OG_TITLE}</title>
     <meta name="description" content="{COMPARE_OG_DESCRIPTION}" />
     <meta property="og:type" content="website" />
