@@ -862,7 +862,7 @@ def notify_whatsapp_comparison(data: ComparisonWhatsAppNotification):
 
 COMPARE_OG_TITLE = "🔋 Are You Overpaying 2X for Your Battery?"
 COMPARE_OG_DESCRIPTION = "Compare your yearly battery cost vs DC Energy (6-Yr Warranty) in 10 sec →"
-COMPARE_OG_IMAGE = "https://support.cnergy.co.in/og-compare.jpg"
+COMPARE_OG_IMAGE = "https://support.cnergy.co.in/og-compare.jpg?v=2"
 
 
 @app.get("/compare", response_class=HTMLResponse)
