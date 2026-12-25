@@ -2,6 +2,7 @@
 import React from 'react';
 import { BatterySpecs } from '../types';
 import { CELL_SPECS } from '../constants';
+import { Upload, X } from 'lucide-react';
 
 interface BatterySpecsFormProps {
   specs: BatterySpecs;
@@ -37,6 +38,22 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({
       ...specs,
       warrantyPeriod: formatted || val,
     });
+  };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onChange({
+          ...specs,
+          productImageUrl: reader.result,
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const getCalculatedWeight = (cellType: string, series: number, parallel: number): string | null => {
@@ -393,23 +410,49 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({
             </div>
 
             <div className="md:col-span-2">
-              <label className={labelClass}>Product Image Link (For Cover Page)</label>
-              <input
-                type="url"
-                name="productImageUrl"
-                value={specs.productImageUrl || ''}
-                onChange={handleChange}
-                placeholder="https://... (direct link to product PNG/JPG image)"
-                className={inputClass}
-              />
+              <label className={labelClass}>Product Image (Paste Link or Upload File)</label>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="url"
+                  name="productImageUrl"
+                  value={specs.productImageUrl?.startsWith('data:') ? '' : (specs.productImageUrl || '')}
+                  onChange={handleChange}
+                  placeholder="https://... (paste image link, or upload on the right)"
+                  className={`${inputClass} flex-1`}
+                />
+                <label className="cursor-pointer px-6 py-3.5 bg-[#1A1C19] hover:bg-[#78AD3E] text-white font-bold text-xs uppercase tracking-wider rounded-full transition-colors flex items-center justify-center gap-2 whitespace-nowrap">
+                  <Upload className="w-4 h-4" /> Upload Image
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
               {specs.productImageUrl?.trim() && (
                 <div className="mt-3 ml-4 flex items-center gap-3">
                   <img
-                    src={`/api/proxy-image?url=${encodeURIComponent(specs.productImageUrl.trim())}`}
+                    src={
+                      specs.productImageUrl.startsWith('data:')
+                        ? specs.productImageUrl
+                        : `/api/proxy-image?url=${encodeURIComponent(specs.productImageUrl.trim())}`
+                    }
                     alt="Product Preview"
                     className="h-20 w-20 object-contain rounded-xl border border-gray-200 bg-gray-50 p-1"
                   />
-                  <span className="text-xs text-gray-500">Cover image preview</span>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs text-gray-500 font-medium">
+                      {specs.productImageUrl.startsWith('data:') ? 'Uploaded image ready' : 'Cover image preview'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onChange({ ...specs, productImageUrl: '' })}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-red-500 hover:text-red-700 w-fit"
+                    >
+                      <X className="w-3.5 h-3.5" /> Remove
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
