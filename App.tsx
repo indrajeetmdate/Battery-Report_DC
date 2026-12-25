@@ -103,6 +103,7 @@ const App: React.FC = () => {
       setSpecs({
         ...DEFAULT_SPECS,
         bms: 'Manufactured in India (Hardware)',
+        warrantyPeriod: '6 Years (3 Full + 3 Pro rata)',
         applications: ['Inverters', 'UPS', 'Pumps', 'Solar Storage'],
       });
       setData(parsedData);

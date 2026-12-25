@@ -16,6 +16,28 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({
 }) => {
   const isDatasheet = mode === 'datasheet';
   const [isManualWeight, setIsManualWeight] = React.useState(false);
+  const [fullWarrantyYears, setFullWarrantyYears] = React.useState<string>(() => {
+    const match = specs.warrantyPeriod?.match(/(\d+(?:\.\d+)?)\s*(?:Years?\s*)?Full/i) || specs.warrantyPeriod?.match(/(\d+(?:\.\d+)?)/);
+    return match ? match[1] : '3';
+  });
+
+  const formatProRataWarranty = (yearsStr: string): string => {
+    const n = parseFloat(yearsStr);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    const total = Number((n * 2).toFixed(1));
+    const single = Number(n.toFixed(1));
+    return `${total} Years (${single} Full + ${single} Pro rata)`;
+  };
+
+  const handleFullWarrantyChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setFullWarrantyYears(val);
+    const formatted = formatProRataWarranty(val);
+    onChange({
+      ...specs,
+      warrantyPeriod: formatted || val,
+    });
+  };
 
   const getCalculatedWeight = (cellType: string, series: number, parallel: number): string | null => {
     const cellSpec = CELL_SPECS[cellType];
@@ -110,13 +132,28 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({
       // Rule: If 100Ah or 230Ah -> 3000 cycles
       if (cellType === '100Ah' || cellType === '230Ah') {
         currentSpecs.ratedLifeCycle = 3000;
-        currentSpecs.warrantyPeriod = '5 Years';
+        if (isDatasheet) {
+          setFullWarrantyYears('5');
+          currentSpecs.warrantyPeriod = formatProRataWarranty('5');
+        } else {
+          currentSpecs.warrantyPeriod = '5 Years';
+        }
       } else if (chemistry === 'LFP') {
         currentSpecs.ratedLifeCycle = 2000;
-        currentSpecs.warrantyPeriod = '3 Years';
+        if (isDatasheet) {
+          setFullWarrantyYears('3');
+          currentSpecs.warrantyPeriod = formatProRataWarranty('3');
+        } else {
+          currentSpecs.warrantyPeriod = '3 Years';
+        }
       } else {
         currentSpecs.ratedLifeCycle = 1000;
-        currentSpecs.warrantyPeriod = '2 Years';
+        if (isDatasheet) {
+          setFullWarrantyYears('2');
+          currentSpecs.warrantyPeriod = formatProRataWarranty('2');
+        } else {
+          currentSpecs.warrantyPeriod = '2 Years';
+        }
       }
     }
     onChange(currentSpecs);
@@ -309,17 +346,36 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({
         </div>
 
         <div className="">
-          <label className={labelClass}>Warranty Period</label>
-          <input
-            type="text"
-            name="warrantyPeriod"
-            value={specs.warrantyPeriod}
-            onChange={isDatasheet ? handleChange : undefined}
-            placeholder={isDatasheet ? "e.g. 10 Years (5 years Full + 5 years Pro rata)" : undefined}
-            readOnly={!isDatasheet}
-            disabled={!isDatasheet}
-            className={isDatasheet ? inputClass : disabledInputClass}
-          />
+          <label className={labelClass}>
+            {isDatasheet ? 'Full Warranty (Years) — Auto + Pro Rata' : 'Warranty Period'}
+          </label>
+          {isDatasheet ? (
+            <div>
+              <input
+                type="number"
+                min="0.5"
+                step="0.5"
+                value={fullWarrantyYears}
+                onChange={handleFullWarrantyChange}
+                placeholder="e.g. 3"
+                className={inputClass}
+              />
+              {specs.warrantyPeriod && (
+                <p className="text-[11px] font-semibold text-[#78AD3E] mt-1.5 ml-4">
+                  Datasheet shows: {specs.warrantyPeriod}
+                </p>
+              )}
+            </div>
+          ) : (
+            <input
+              type="text"
+              name="warrantyPeriod"
+              value={specs.warrantyPeriod}
+              readOnly
+              disabled
+              className={disabledInputClass}
+            />
+          )}
         </div>
 
         {isDatasheet && (
@@ -332,6 +388,18 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({
                 value={specs.terminalType}
                 onChange={handleChange}
                 placeholder="e.g. Copper busbars / M6 Bolted"
+                className={inputClass}
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className={labelClass}>Product Image Link (For Cover Page)</label>
+              <input
+                type="url"
+                name="productImageUrl"
+                value={specs.productImageUrl || ''}
+                onChange={handleChange}
+                placeholder="https://... (direct link to product PNG/JPG image)"
                 className={inputClass}
               />
             </div>

@@ -4,7 +4,7 @@ import autoTable from 'jspdf-autotable';
 import html2canvas from 'html2canvas';
 import QRCode from 'qrcode';
 import { BatterySpecs, ProcessedData } from '../types';
-import { COLORS, LOGO_URL, STAMP_URL } from '../constants';
+import { COLORS, LOGO_URL, STAMP_URL, DATASHEET_TEMPLATE_URL } from '../constants';
 
 // Helper to load and downscale image so PDF stays compact (KBs instead of MBs)
 const loadImage = (url: string, maxDim: number = 220): Promise<{ data: string, width: number, height: number } | null> => {
@@ -78,13 +78,79 @@ export const generatePDF = async (
 
     const logoResult = await loadImage(LOGO_URL, 220);
     const stampResult = await loadImage(STAMP_URL, 220);
+    const templateResult = isDatasheet ? await loadImage(DATASHEET_TEMPLATE_URL, 1600) : null;
+    const productImageResult = isDatasheet && specs.productImageUrl?.trim()
+        ? await loadImage(specs.productImageUrl.trim(), 1200)
+        : null;
 
     // Generate QR Code
     let qrCodeDataUrl = "";
+    let coverQrDataUrl = "";
     try {
         qrCodeDataUrl = await QRCode.toDataURL(data.fileName, { width: 120, margin: 0 });
+        if (isDatasheet) {
+            coverQrDataUrl = await QRCode.toDataURL(data.fileName, {
+                width: 240,
+                margin: 0,
+                color: { dark: '#78AD3E', light: '#00000000' }
+            });
+        }
     } catch (e) {
         console.warn("Failed to generate QR code", e);
+    }
+
+    // ================= COVER PAGE (Datasheet Only) =================
+    if (isDatasheet) {
+        if (templateResult) {
+            doc.addImage(templateResult.data, 'PNG', 0, 0, pageWidth, pageHeight, undefined, 'FAST');
+        } else {
+            doc.setFillColor(234, 232, 221);
+            doc.rect(0, 0, pageWidth, pageHeight, 'F');
+        }
+
+        // Top-right QR Code
+        if (coverQrDataUrl) {
+            doc.addImage(coverQrDataUrl, 'PNG', pageWidth - 33, 6, 25, 25, undefined, 'FAST');
+        }
+
+        // Series Title ("CNERCELL LFP SERIES" / "CNERCELL NMC SERIES")
+        doc.setFontSize(24);
+        doc.setFont("helvetica", "bold");
+        const prefixText = "CNERCELL ";
+        const seriesSuffix = `${specs.chemistry} SERIES`;
+        const totalTitleW = doc.getTextWidth(prefixText) + doc.getTextWidth(seriesSuffix);
+        const startTitleX = (pageWidth - totalTitleW) / 2;
+
+        doc.setTextColor("#2D312E");
+        doc.text(prefixText, startTitleX, 58);
+        doc.setTextColor(COLORS.primary);
+        doc.text(seriesSuffix, startTitleX + doc.getTextWidth(prefixText), 58);
+
+        // Voltage & Capacity Subtitle ("60.8V 30Ah")
+        doc.setTextColor("#2D312E");
+        doc.text(`${specs.nominalVoltage}V ${specs.ratedCapacity}Ah`, pageWidth / 2, 70, { align: 'center' });
+
+        // Product Image centered in main red box area
+        if (productImageResult) {
+            const boxX = 35;
+            const boxY = 90;
+            const boxW = pageWidth - 70; // 140mm
+            const boxH = 144;
+            const imgRatio = productImageResult.width / productImageResult.height;
+            const boxRatio = boxW / boxH;
+            let drawW = boxW;
+            let drawH = boxH;
+            if (imgRatio > boxRatio) {
+                drawH = boxW / imgRatio;
+            } else {
+                drawW = boxH * imgRatio;
+            }
+            const drawX = boxX + (boxW - drawW) / 2;
+            const drawY = boxY + (boxH - drawH) / 2;
+            doc.addImage(productImageResult.data, 'PNG', drawX, drawY, drawW, drawH, undefined, 'FAST');
+        }
+
+        doc.addPage();
     }
 
     // --- Header Function ---
@@ -559,12 +625,12 @@ export const generatePDF = async (
     nextSectionNum += 1;
     yPos += 8;
 
-    // Logic for Protection Values
-    // LFP: Charge Max ~3.75V/cell, Discharge Min ~2.2V/cell
-    // NMC: Charge Max ~4.25V/cell, Discharge Min ~2.8V/cell
+    // Logic for Protection Values according to LFP and NMC BMS
+    // LFP BMS: Overcharge 3.65V/cell, Over-discharge 2.50V/cell
+    // NMC BMS: Overcharge 4.25V/cell, Over-discharge 2.80V/cell
     const isLFP = specs.chemistry === 'LFP';
-    const overChargePerCell = isLFP ? 3.75 : 4.25;
-    const overDischargePerCell = isLFP ? 2.2 : 2.8;
+    const overChargePerCell = isLFP ? 3.65 : 4.25;
+    const overDischargePerCell = isLFP ? 2.50 : 2.80;
 
     const totalOverCharge = (overChargePerCell * specs.series).toFixed(1);
     const totalOverDischarge = (overDischargePerCell * specs.series).toFixed(1);
@@ -638,7 +704,7 @@ export const generatePDF = async (
     }
 
     const totalPages = doc.getNumberOfPages();
-    for (let p = 1; p <= totalPages; p++) {
+    for (let p = isDatasheet ? 2 : 1; p <= totalPages; p++) {
         doc.setPage(p);
         addFooter(p);
     }

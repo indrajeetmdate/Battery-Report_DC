@@ -12,6 +12,7 @@ export const COLORS = {
 
 export const LOGO_URL = "https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energy.png";
 export const STAMP_URL = "https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Stamp.png";
+export const DATASHEET_TEMPLATE_URL = "https://supabase.cnergy.co.in/storage/v1/object/public/datasheets/Template.png";
 
 export const DEFAULT_SPECS: BatterySpecs = {
   chemistry: 'LFP',

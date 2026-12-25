@@ -18,6 +18,8 @@ export interface BatterySpecs {
   length?: number;
   width?: number;
   height?: number;
+  // Datasheet Cover Image
+  productImageUrl?: string;
 }
 
 export interface DataPoint {
