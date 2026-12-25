@@ -893,3 +893,32 @@ def compare_meta():
   <body></body>
 </html>"""
     return HTMLResponse(content=html, status_code=200)
+
+
+@app.get("/api/proxy-image")
+def proxy_image(url: str):
+    target = (url or "").strip()
+    if not (target.startswith("http://") or target.startswith("https://")):
+        raise HTTPException(status_code=400, detail="Invalid image URL")
+
+    req = urllib.request.Request(
+        target,
+        headers={"User-Agent": "Mozilla/5.0 (compatible; DCEnergyBot/1.0)"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            content_type = resp.headers.get("Content-Type", "image/png")
+            if not content_type.startswith("image/"):
+                content_type = "image/png"
+            data = resp.read()
+            return Response(
+                content=data,
+                media_type=content_type,
+                headers={
+                    "Access-Control-Allow-Origin": "*",
+                    "Cache-Control": "public, max-age=3600",
+                },
+            )
+    except Exception as e:
+        print(f"Image proxy error for {target}: {str(e)}")
+        raise HTTPException(status_code=502, detail=f"Failed to fetch image: {str(e)}")

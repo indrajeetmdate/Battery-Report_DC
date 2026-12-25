@@ -7,7 +7,8 @@ import { BatterySpecs, ProcessedData } from '../types';
 import { COLORS, LOGO_URL, STAMP_URL, DATASHEET_TEMPLATE_URL } from '../constants';
 
 // Helper to load and downscale image so PDF stays compact (KBs instead of MBs)
-const loadImage = (url: string, maxDim: number = 220): Promise<{ data: string, width: number, height: number } | null> => {
+// Automatically falls back to /api/proxy-image if direct CORS loading fails
+const loadImage = (url: string, maxDim: number = 220, triedProxy: boolean = false): Promise<{ data: string, width: number, height: number } | null> => {
     return new Promise((resolve) => {
         const img = new Image();
         img.crossOrigin = 'Anonymous';
@@ -27,10 +28,15 @@ const loadImage = (url: string, maxDim: number = 220): Promise<{ data: string, w
                 height: targetH
             });
         };
-        img.onerror = () => {
+        img.onerror = async () => {
+            if (!triedProxy && !url.startsWith('/api/proxy-image') && (url.startsWith('http://') || url.startsWith('https://'))) {
+                const proxied = await loadImage(`/api/proxy-image?url=${encodeURIComponent(url)}`, maxDim, true);
+                resolve(proxied);
+                return;
+            }
             console.warn(`Failed to load image: ${url}`);
             resolve(null);
-        }
+        };
     });
 };
 

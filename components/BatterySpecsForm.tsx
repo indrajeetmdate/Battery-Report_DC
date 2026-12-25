@@ -402,6 +402,16 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({
                 placeholder="https://... (direct link to product PNG/JPG image)"
                 className={inputClass}
               />
+              {specs.productImageUrl?.trim() && (
+                <div className="mt-3 ml-4 flex items-center gap-3">
+                  <img
+                    src={`/api/proxy-image?url=${encodeURIComponent(specs.productImageUrl.trim())}`}
+                    alt="Product Preview"
+                    className="h-20 w-20 object-contain rounded-xl border border-gray-200 bg-gray-50 p-1"
+                  />
+                  <span className="text-xs text-gray-500">Cover image preview</span>
+                </div>
+              )}
             </div>
 
             <div className="md:col-span-2">

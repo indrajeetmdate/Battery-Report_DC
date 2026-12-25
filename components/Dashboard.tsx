@@ -33,7 +33,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ data, hideLoopSummary = fa
     <div className="space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ChartCard title="Capacity (Ah) vs Duration" id="chart-capacity">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minHeight={200}>
             <LineChart data={downsampledData}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
               <XAxis dataKey="duration" hide />
@@ -50,13 +50,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ data, hideLoopSummary = fa
                 strokeWidth={2} 
                 dot={false} 
                 activeDot={{ r: 4 }}
+                isAnimationActive={false}
               />
             </LineChart>
           </ResponsiveContainer>
         </ChartCard>
 
         <ChartCard title="Voltage (V) vs Duration" id="chart-voltage">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minHeight={200}>
             <LineChart data={downsampledData}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
               <XAxis dataKey="duration" hide />
@@ -70,13 +71,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ data, hideLoopSummary = fa
                 stroke={COLORS.primary} 
                 strokeWidth={2} 
                 dot={false} 
+                isAnimationActive={false}
               />
             </LineChart>
           </ResponsiveContainer>
         </ChartCard>
 
         <ChartCard title="Current (A) vs Duration" id="chart-current">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minHeight={200}>
             <LineChart data={downsampledData}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
               <XAxis dataKey="duration" hide />
@@ -90,13 +92,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ data, hideLoopSummary = fa
                 stroke={COLORS.accent} 
                 strokeWidth={2} 
                 dot={false} 
+                isAnimationActive={false}
               />
             </LineChart>
           </ResponsiveContainer>
         </ChartCard>
 
         <ChartCard title="Temperature (°C) vs Duration" id="chart-temperature">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minHeight={200}>
             <LineChart data={downsampledData}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
               <XAxis dataKey="duration" hide />
@@ -110,6 +113,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ data, hideLoopSummary = fa
                 stroke="#d64933" 
                 strokeWidth={2} 
                 dot={false} 
+                isAnimationActive={false}
               />
             </LineChart>
           </ResponsiveContainer>
