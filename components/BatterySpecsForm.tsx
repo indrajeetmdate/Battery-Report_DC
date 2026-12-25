@@ -2,7 +2,8 @@
 import React from 'react';
 import { BatterySpecs } from '../types';
 import { CELL_SPECS } from '../constants';
-import { Upload, X } from 'lucide-react';
+import { removeImageBackground } from '../services/imageBgService';
+import { Upload, X, Sparkles, RotateCcw, Loader2 } from 'lucide-react';
 
 interface BatterySpecsFormProps {
   specs: BatterySpecs;
@@ -17,6 +18,8 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({
 }) => {
   const isDatasheet = mode === 'datasheet';
   const [isManualWeight, setIsManualWeight] = React.useState(false);
+  const [originalImageUrl, setOriginalImageUrl] = React.useState<string | null>(null);
+  const [isRemovingBg, setIsRemovingBg] = React.useState(false);
   const [fullWarrantyYears, setFullWarrantyYears] = React.useState<string>(() => {
     const match = specs.warrantyPeriod?.match(/(\d+(?:\.\d+)?)\s*(?:Years?\s*)?Full/i) || specs.warrantyPeriod?.match(/(\d+(?:\.\d+)?)/);
     return match ? match[1] : '3';
@@ -46,6 +49,7 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
+        setOriginalImageUrl(null);
         onChange({
           ...specs,
           productImageUrl: reader.result,
@@ -54,6 +58,35 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({
     };
     reader.readAsDataURL(file);
     e.target.value = '';
+  };
+
+  const handleRemoveBackground = async () => {
+    if (!specs.productImageUrl?.trim()) return;
+    setIsRemovingBg(true);
+    try {
+      const source = originalImageUrl || specs.productImageUrl.trim();
+      if (!originalImageUrl) {
+        setOriginalImageUrl(specs.productImageUrl.trim());
+      }
+      const cleanedDataUrl = await removeImageBackground(source);
+      onChange({
+        ...specs,
+        productImageUrl: cleanedDataUrl,
+      });
+    } catch (err: any) {
+      alert(err?.message || 'Failed to remove background.');
+    } finally {
+      setIsRemovingBg(false);
+    }
+  };
+
+  const handleRestoreOriginalImage = () => {
+    if (!originalImageUrl) return;
+    onChange({
+      ...specs,
+      productImageUrl: originalImageUrl,
+    });
+    setOriginalImageUrl(null);
   };
 
   const getCalculatedWeight = (cellType: string, series: number, parallel: number): string | null => {
@@ -431,7 +464,7 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({
                 </label>
               </div>
               {specs.productImageUrl?.trim() && (
-                <div className="mt-3 ml-4 flex items-center gap-3">
+                <div className="mt-3 ml-2 flex flex-wrap items-center gap-3">
                   <img
                     src={
                       specs.productImageUrl.startsWith('data:')
@@ -439,19 +472,55 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({
                         : `/api/proxy-image?url=${encodeURIComponent(specs.productImageUrl.trim())}`
                     }
                     alt="Product Preview"
-                    className="h-20 w-20 object-contain rounded-xl border border-gray-200 bg-gray-50 p-1"
+                    className="h-24 w-24 object-contain rounded-xl border border-gray-200 bg-[repeating-conic-gradient(#f3f4f6_0%_25%,#ffffff_0%_50%)] bg-[length:16px_16px] p-1"
                   />
-                  <div className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-2">
                     <span className="text-xs text-gray-500 font-medium">
-                      {specs.productImageUrl.startsWith('data:') ? 'Uploaded image ready' : 'Cover image preview'}
+                      {originalImageUrl
+                        ? 'Background removed (transparent PNG)'
+                        : specs.productImageUrl.startsWith('data:')
+                        ? 'Uploaded image ready'
+                        : 'Cover image preview'}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => onChange({ ...specs, productImageUrl: '' })}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-red-500 hover:text-red-700 w-fit"
-                    >
-                      <X className="w-3.5 h-3.5" /> Remove
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleRemoveBackground}
+                        disabled={isRemovingBg}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#78AD3E] hover:bg-[#1A1C19] text-white text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-60"
+                      >
+                        {isRemovingBg ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Removing...
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5" /> Remove Photo Background
+                          </>
+                        )}
+                      </button>
+
+                      {originalImageUrl && (
+                        <button
+                          type="button"
+                          onClick={handleRestoreOriginalImage}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-gray-300 text-gray-600 hover:text-[#1A1C19] hover:border-gray-400 text-xs font-bold uppercase tracking-wider transition-colors"
+                        >
+                          <RotateCcw className="w-3 h-3" /> Original
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOriginalImageUrl(null);
+                          onChange({ ...specs, productImageUrl: '' });
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-red-500 hover:text-red-700 px-2 py-1"
+                      >
+                        <X className="w-3.5 h-3.5" /> Remove
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
