@@ -259,9 +259,8 @@ export const generatePDF = async (
         margin: { left: margin, right: margin }
     };
 
-    // ================= PAGE 1 =================
-    let yPos = addHeader(true);
-    yPos += 15;
+    // ================= PAGE 1 (Overview — Page 2 in Datasheet mode) =================
+    let yPos = isDatasheet ? 20 : addHeader(true) + 15;
 
     // 1. PRODUCT OVERVIEW
     doc.setFontSize(16);

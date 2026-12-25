@@ -223,9 +223,10 @@ export const parseExcelFile = async (file: Blob | File, fileNameOverride?: strin
         // Determine filename
         let finalName = fileNameOverride || "Unknown_File";
         if (file instanceof File && !fileNameOverride) {
-            finalName = file.name;
+            finalName = file.name.replace(/\.(xlsx|xls|csv|pdf)$/i, "");
+        } else {
+            finalName = finalName.replace(/\.(xlsx|xls|csv|pdf)$/i, "");
         }
-        finalName = finalName.replace(/\.[^/.]+$/, "");
 
         resolve({
           fileName: finalName,
