@@ -62,8 +62,10 @@ const parsePositiveFloat = (val?: string | number | null): number | undefined =>
 export const generatePDF = async (
     specs: BatterySpecs,
     data: ProcessedData,
-    chartElementIds: string[]
+    chartElementIds: string[],
+    documentType: 'report' | 'datasheet' = 'report'
 ): Promise<GeneratedPdfResult> => {
+    const isDatasheet = documentType === 'datasheet';
     const doc = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
@@ -203,7 +205,7 @@ export const generatePDF = async (
     const prismaticTypes = ['50Ah', '100Ah', '105Ah', '230Ah', '628Ah'];
     const cylindricalTypes = ['18650', '21700', '26650', '32700', '32140'];
     let terminalType = specs.terminalType || "Spot Welded Nickel / M6 Bolted";
-    if (specs.cellType) {
+    if (!isDatasheet && specs.cellType) {
         if (prismaticTypes.includes(specs.cellType)) terminalType = "M6 Bolted";
         else if (cylindricalTypes.includes(specs.cellType)) terminalType = "Spot Welded Nickel";
     }
@@ -214,7 +216,7 @@ export const generatePDF = async (
     }
 
     const energy = (specs.nominalVoltage * specs.ratedCapacity).toFixed(0);
-    const trace = data.traceability?.found ? data.traceability : undefined;
+    const trace = !isDatasheet && data.traceability?.found ? data.traceability : undefined;
     const bmsSummaryText = trace && trace.bms.length > 0
         ? trace.bms.map(b => {
             const make = b.makeModel ? ` (${b.makeModel.trim()})` : '';
@@ -223,22 +225,40 @@ export const generatePDF = async (
         }).join('; ')
         : undefined;
 
+    const chemistryDisplay = isDatasheet
+        ? (specs.chemistry === 'LFP'
+            ? 'Lithium Iron Phosphate (LiFePO4)'
+            : 'Nickel Manganese Cobalt (NMC)')
+        : specs.chemistry;
+
+    const applicationDisplay = isDatasheet
+        ? ((specs.applications && specs.applications.length > 0)
+            ? specs.applications.join(', ')
+            : 'Inverters, UPS, Pumps, Solar Storage')
+        : ((specs.applications && specs.applications.length > 0)
+            ? specs.applications.join(' / ')
+            : 'Custom');
+
+    const bmsRow = isDatasheet
+        ? [["BMS", specs.bms || "Manufactured in India (Hardware)"]]
+        : (bmsSummaryText ? [["BMS Used", bmsSummaryText]] : []);
+
     const specData = [
-        ["Battery Chemistry", specs.chemistry],
+        ["Battery Chemistry", chemistryDisplay],
         ["Cells", specs.cellType || "32700/100Ah"],
+        ...bmsRow,
         ["Nominal Voltage", `${specs.nominalVoltage} V`],
-        ["Application", (specs.applications && specs.applications.length > 0) ? specs.applications.join(' / ') : "Custom"],
+        ["Application", applicationDisplay],
         ["Configuration", `${specs.series}S ${specs.parallel}P`],
         ["Nominal Capacity", `${specs.ratedCapacity} Ah`],
         ["Usable Energy", `${energy} Wh`],
         ["Maximum Continuous\nDischarge (Charge) Current", "1C (0.5C)"],
         ["Charging", "CC-CV"],
-        ...(bmsSummaryText ? [["BMS Used", bmsSummaryText]] : []),
         ["Terminal Type", terminalType],
         ["Dimensions", dimensionsStr],
         ["Weight", specs.weight || "numeric entry kg"],
         ["Cycle Life (80% DOD)", `${specs.ratedLifeCycle} Cycles`],
-        ["Warranty Period", specs.warrantyPeriod + " *"],
+        ["Warranty Period", isDatasheet ? specs.warrantyPeriod : specs.warrantyPeriod + " *"],
     ];
 
     autoTable(doc, {
@@ -254,7 +274,10 @@ export const generatePDF = async (
         doc.setFontSize(8);
         doc.setFont("helvetica", "italic");
         doc.setTextColor(COLORS.accent);
-        doc.text(`* Life at 25°C, 0.5C charge/discharge\n** Terms and Conditions apply`, margin, finalY);
+        const termsText = isDatasheet
+            ? `*Life at 25°C, 0.5C charge/discharge\n**Terms and Conditions apply: https://www.cnergy.co.in/#/terms`
+            : `*Life at 25°C, 0.5C charge/discharge\n**Terms and Conditions apply`;
+        doc.text(termsText, margin, finalY);
     }
 
 
@@ -300,8 +323,8 @@ export const generatePDF = async (
 
     yPos = chartBottomY;
 
-    // 3. TEST SUMMARY (Moved to Page 2)
-    if (data.loopSummary.length > 0) {
+    // 3. TEST SUMMARY (Skipped in Datasheet mode)
+    if (!isDatasheet && data.loopSummary.length > 0) {
         doc.setFontSize(16);
         doc.setTextColor(COLORS.text);
         doc.setFont("helvetica", "normal");
@@ -354,9 +377,9 @@ export const generatePDF = async (
         });
     }
 
-    // ================= SECTION 4 (Optional): BMS & Cell-Level Test Data =================
-    let nextSectionNum = 4;
-    if (trace && (trace.bms.length > 0 || trace.cells.length > 0)) {
+    // ================= SECTION 4 (Optional): BMS & Cell-Level Test Data (Skipped in Datasheet mode) =================
+    let nextSectionNum = isDatasheet ? 3 : 4;
+    if (!isDatasheet && trace && (trace.bms.length > 0 || trace.cells.length > 0)) {
         const traceMargin = 10;
         doc.addPage();
         yPos = 13;
@@ -519,7 +542,7 @@ export const generatePDF = async (
         "Excellent temperature robustness (-20 °C up to +60 °C)",
         "Flexible deployment: Used by packs in parallel",
         "Very low self discharge (<3 % per month)",
-        "Lead-acid Comparison: About 50 % lighter, 40% smaller"
+        "Lead-acid Comparison: About 50 % lighter, 40% smaller, and up to 180% capacity."
     ];
 
     doc.setFontSize(10);
@@ -554,12 +577,12 @@ export const generatePDF = async (
         ["Protection Function", "Threshold/Specification"], // Header row embedded or use Head
         ["Overcharge Protection (Pack)", `${totalOverCharge}±0.2V`],
         ["Over-discharge Protection (Pack)", `${totalOverDischarge}±0.2V`],
-        ["Short Circuit Protection", "Yes"],
+        ["Short Circuit Protection", isDatasheet ? "10-500µs response" : "Yes"],
         ["Over-current Discharge (charge)", `${protectionCurrent}A (${chargeCurrent}A)`],
         ["Charge Temperature Range", "0°C to 45°C"],
         ["Discharge Temperature Range", "-20°C to 60°C"],
         ["Optimal Storage Temperature", "15°C to 35°C"],
-        ["Cell Balancing", "Yes (Passive)"]
+        [isDatasheet ? "Cell Balance Current" : "Cell Balancing", isDatasheet ? "30±10mA" : "Yes (Passive)"]
     ];
 
     // Remove first row from data for autoTable head
@@ -603,13 +626,15 @@ export const generatePDF = async (
     doc.setFont("helvetica", "normal");
     doc.text(`${specs.warrantyPeriod} standard limited warranty applies to this product.\nSee full terms at www.cnergy.co.in`, margin + 37, warrantyY);
 
-    // Stamp - Positioned nicely with warranty text, clearly above footer
-    if (stampResult) {
-        const stampSize = 25;
-        // Position right aligned, vertically centered with text block roughly
-        doc.addImage(stampResult.data, 'PNG', pageWidth - margin - stampSize - 10, warrantyY - 5, stampSize, stampSize, undefined, 'FAST');
-    } else {
-        doc.text("[Authorized QC Stamp]", pageWidth - margin - 50, warrantyY);
+    // Stamp - Only for Test Reports, omitted on Datasheets
+    if (!isDatasheet) {
+        if (stampResult) {
+            const stampSize = 25;
+            // Position right aligned, vertically centered with text block roughly
+            doc.addImage(stampResult.data, 'PNG', pageWidth - margin - stampSize - 10, warrantyY - 5, stampSize, stampSize, undefined, 'FAST');
+        } else {
+            doc.text("[Authorized QC Stamp]", pageWidth - margin - 50, warrantyY);
+        }
     }
 
     const totalPages = doc.getNumberOfPages();
@@ -618,9 +643,9 @@ export const generatePDF = async (
         addFooter(p);
     }
 
-    const unitId = trace?.unitId || data.fileName || 'Battery_Report';
+    const unitId = trace?.unitId || data.fileName || (isDatasheet ? 'Battery_Datasheet' : 'Battery_Report');
     const pdfBlob = doc.output('blob');
-    doc.save(`${data.fileName || 'Battery_Report'}.pdf`);
+    doc.save(`${data.fileName || (isDatasheet ? 'Battery_Datasheet' : 'Battery_Report')}.pdf`);
 
     const resolvedSpecs: GeneratedPdfSpecs = {
         voltage: parsePositiveFloat(specs.nominalVoltage),
@@ -629,6 +654,15 @@ export const generatePDF = async (
         weight: parsePositiveFloat(specs.weight),
         chemistry: specs.chemistry,
     };
+
+    if (isDatasheet) {
+        return {
+            unitId,
+            sizeBytes: pdfBlob.size,
+            savedToServer: false,
+            specs: resolvedSpecs,
+        };
+    }
 
     // Auto-upload generated PDF to server storage and link to finished_goods
     try {

@@ -5,6 +5,7 @@ import { COLORS } from '../constants';
 
 interface DashboardProps {
   data: ProcessedData;
+  hideLoopSummary?: boolean;
 }
 
 interface ChartCardProps {
@@ -25,7 +26,7 @@ const ChartCard = ({ title, id, children }: ChartCardProps) => (
   </div>
 );
 
-export const Dashboard: React.FC<DashboardProps> = ({ data }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ data, hideLoopSummary = false }) => {
   const downsampledData = data.timeSeries.filter((_, i) => i % Math.max(1, Math.floor(data.timeSeries.length / 500)) === 0);
 
   return (
@@ -115,6 +116,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ data }) => {
         </ChartCard>
       </div>
 
+      {!hideLoopSummary && (
       <div className="mt-8 mb-4">
         <div className="bg-white p-8 rounded-3xl border-2 border-gray-200 shadow-[8px_8px_0_0_#1A1C19]">
             <h3 className="text-xl font-bold text-[#1A1C19] mb-4 uppercase tracking-tighter">Loop Summary</h3>
@@ -141,6 +143,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ data }) => {
             </div>
         </div>
       </div>
+      )}
 
       {data.traceability?.found && (data.traceability.bms.length > 0 || data.traceability.cells.length > 0) && (
         <div className="mt-8 space-y-6">

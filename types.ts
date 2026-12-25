@@ -4,7 +4,7 @@ export interface BatterySpecs {
   nominalVoltage: number;
   ratedCapacity: number;
   ratedLifeCycle: number;
-  bms: 'Yes active' | 'Yes passive' | 'No';
+  bms: string;
   warrantyPeriod: string;
   // New fields
   cellType: string;

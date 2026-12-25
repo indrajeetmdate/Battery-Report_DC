@@ -24,6 +24,7 @@ const App: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [specs, setSpecs] = useState<BatterySpecs>(DEFAULT_SPECS);
   const [data, setData] = useState<ProcessedData | null>(null);
+  const [reportMode, setReportMode] = useState<'report' | 'datasheet'>('report');
   const [initialSearchTerm, setInitialSearchTerm] = useState('');
   const [savedReportInfo, setSavedReportInfo] = useState<{
     pdfUrl: string;
@@ -37,6 +38,7 @@ const App: React.FC = () => {
   const handleProductSearch = async (productId: string) => {
     setLoading(true);
     setSavedReportInfo(null);
+    setReportMode('report');
     try {
       const [reportRes, traceRes] = await Promise.all([
         fetch(`/api/fetch-report?productId=${encodeURIComponent(productId)}`),
@@ -84,6 +86,35 @@ const App: React.FC = () => {
     }
   };
 
+  const handleDatasheetStart = async (customName: string, sampleProductId: string) => {
+    setLoading(true);
+    setSavedReportInfo(null);
+    setReportMode('datasheet');
+    try {
+      const reportRes = await fetch(`/api/fetch-report?productId=${encodeURIComponent(sampleProductId)}`);
+      if (!reportRes.ok) {
+        if (reportRes.status === 404) {
+          throw new Error('Sample Product ID not found in Google Drive. Please check the ID and try again.');
+        }
+        throw new Error('Failed to retrieve sample Excel graphs.');
+      }
+      const blob = await reportRes.blob();
+      const parsedData = await parseExcelFile(blob, customName);
+      setSpecs({
+        ...DEFAULT_SPECS,
+        bms: 'Manufactured in India (Hardware)',
+        applications: ['Inverters', 'UPS', 'Pumps', 'Solar Storage'],
+      });
+      setData(parsedData);
+      setStep(2);
+    } catch (error: any) {
+      console.error('Error loading sample datasheet graphs:', error);
+      alert(error.message || 'An error occurred while loading sample graphs.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (mode !== 'report') return;
     const params = new URLSearchParams(location.search);
@@ -100,7 +131,12 @@ const App: React.FC = () => {
     setLoading(true);
     setTimeout(async () => {
       try {
-        const result = await generatePDF(specs, data, ['chart-capacity', 'chart-voltage', 'chart-current', 'chart-temperature']);
+        const result = await generatePDF(
+          specs,
+          data,
+          ['chart-capacity', 'chart-voltage', 'chart-current', 'chart-temperature'],
+          reportMode
+        );
         if (result?.pdfUrl) {
           let qrDataUrl = '';
           try {
@@ -355,7 +391,8 @@ const App: React.FC = () => {
                 </div>
                 <ProductIdInput 
                   initialValue={initialSearchTerm}
-                  onSearch={handleProductSearch} 
+                  onSearch={handleProductSearch}
+                  onDatasheetStart={handleDatasheetStart}
                   isLoading={loading} 
                 />
               </div>
@@ -373,14 +410,15 @@ const App: React.FC = () => {
                   </button>
                   <div className="text-right">
                     <p className="text-sm text-gray-500">
-                      Product ID: <span className="font-medium text-gray-800">{data.fileName}</span>
+                      {reportMode === 'datasheet' ? 'Datasheet Name:' : 'Product ID:'}{' '}
+                      <span className="font-medium text-gray-800">{data.fileName}</span>
                     </p>
                   </div>
                 </div>
-                <BatterySpecsForm specs={specs} onChange={setSpecs} />
+                <BatterySpecsForm specs={specs} onChange={setSpecs} mode={reportMode} />
                 <div className="mt-8 flex justify-end">
                   <Button onClick={() => setStep(3)} className="flex items-center gap-2 px-8 py-3 text-lg">
-                    Generate Report Preview &rarr;
+                    {reportMode === 'datasheet' ? 'Generate Datasheet Preview' : 'Generate Report Preview'} &rarr;
                   </Button>
                 </div>
               </div>
@@ -398,7 +436,7 @@ const App: React.FC = () => {
                   </button>
                   <div className="flex items-center gap-3">
                     <Button variant="outline" onClick={() => setStep(1)} className="rounded-full border-2 border-[#1A1C19] text-[#1A1C19] font-bold uppercase tracking-wider">
-                      Search Another ID
+                      {reportMode === 'datasheet' ? 'Create Another Datasheet' : 'Search Another ID'}
                     </Button>
                     <Button
                       onClick={handleGeneratePDF}
@@ -409,7 +447,8 @@ const App: React.FC = () => {
                         'Generating...'
                       ) : (
                         <>
-                          <FileText className="w-5 h-5" /> Download PDF Report
+                          <FileText className="w-5 h-5" />{' '}
+                          {reportMode === 'datasheet' ? 'Download PDF Datasheet' : 'Download PDF Report'}
                         </>
                       )}
                     </Button>
@@ -454,7 +493,7 @@ const App: React.FC = () => {
                   </div>
                 )}
 
-                <Dashboard data={data} />
+                <Dashboard data={data} hideLoopSummary={reportMode === 'datasheet'} />
               </div>
             )}
             </>

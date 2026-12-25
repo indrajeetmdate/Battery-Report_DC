@@ -6,9 +6,15 @@ import { CELL_SPECS } from '../constants';
 interface BatterySpecsFormProps {
   specs: BatterySpecs;
   onChange: (specs: BatterySpecs) => void;
+  mode?: 'report' | 'datasheet';
 }
 
-export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({ specs, onChange }) => {
+export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({
+  specs,
+  onChange,
+  mode = 'report',
+}) => {
+  const isDatasheet = mode === 'datasheet';
   const [isManualWeight, setIsManualWeight] = React.useState(false);
 
   const getCalculatedWeight = (cellType: string, series: number, parallel: number): string | null => {
@@ -116,7 +122,16 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({ specs, onCha
     onChange(currentSpecs);
   };
 
-  const APP_OPTIONS = ["2W EV", "3W EV", "Solar Street Light", "UPS", "Inverter", "ESS"];
+  const APP_OPTIONS = [
+    "Inverters",
+    "UPS",
+    "Pumps",
+    "Solar Storage",
+    "2W EV",
+    "3W EV",
+    "Solar Street Light",
+    "ESS",
+  ];
 
   const inputClass = "w-full px-6 py-3.5 bg-gray-50 border-2 border-gray-200 focus:outline-none focus:border-[#78AD3E] text-[#1A1C19] font-medium transition-colors placeholder-gray-400 font-sans rounded-full";
   const disabledInputClass = "w-full px-6 py-3.5 bg-gray-100 border-2 border-gray-200 text-gray-400 font-medium rounded-full cursor-not-allowed";
@@ -126,7 +141,7 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({ specs, onCha
     <div className="bg-white p-8 rounded-3xl border-2 border-gray-200 shadow-[8px_8px_0_0_#1A1C19]">
       <h2 className="text-2xl font-black text-[#1A1C19] mb-6 uppercase tracking-tighter flex items-center gap-3">
         <span className="w-3 h-8 bg-[#78AD3E] rounded-full"></span>
-        Battery Specifications
+        {isDatasheet ? 'Datasheet Specifications' : 'Battery Specifications'}
       </h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
@@ -265,28 +280,31 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({ specs, onCha
           />
         </div>
 
-        {/* --- Read-Only Fields --- */}
+        {/* --- Read-Only in Report Mode / Editable in Datasheet Mode --- */}
         <div>
           <label className={labelClass}>Rated Life Cycle</label>
           <input
             type="number"
             name="ratedLifeCycle"
             value={specs.ratedLifeCycle}
-            readOnly
-            disabled
-            className={disabledInputClass}
+            onChange={isDatasheet ? handleChange : undefined}
+            readOnly={!isDatasheet}
+            disabled={!isDatasheet}
+            className={isDatasheet ? inputClass : disabledInputClass}
           />
         </div>
 
         <div>
-          <label className={labelClass}>BMS Type</label>
+          <label className={labelClass}>{isDatasheet ? 'BMS' : 'BMS Type'}</label>
           <input
             type="text"
             name="bms"
-            value="Yes (Passive)"
-            readOnly
-            disabled
-            className={disabledInputClass}
+            value={isDatasheet ? specs.bms : "Yes (Passive)"}
+            onChange={isDatasheet ? handleChange : undefined}
+            placeholder={isDatasheet ? "Manufactured in India (Hardware)" : undefined}
+            readOnly={!isDatasheet}
+            disabled={!isDatasheet}
+            className={isDatasheet ? inputClass : disabledInputClass}
           />
         </div>
 
@@ -296,11 +314,57 @@ export const BatterySpecsForm: React.FC<BatterySpecsFormProps> = ({ specs, onCha
             type="text"
             name="warrantyPeriod"
             value={specs.warrantyPeriod}
-            readOnly
-            disabled
-            className={disabledInputClass}
+            onChange={isDatasheet ? handleChange : undefined}
+            placeholder={isDatasheet ? "e.g. 10 Years (5 years Full + 5 years Pro rata)" : undefined}
+            readOnly={!isDatasheet}
+            disabled={!isDatasheet}
+            className={isDatasheet ? inputClass : disabledInputClass}
           />
         </div>
+
+        {isDatasheet && (
+          <>
+            <div>
+              <label className={labelClass}>Terminal Type</label>
+              <input
+                type="text"
+                name="terminalType"
+                value={specs.terminalType}
+                onChange={handleChange}
+                placeholder="e.g. Copper busbars / M6 Bolted"
+                className={inputClass}
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className={labelClass}>Applications</label>
+              <div className="flex flex-wrap gap-2 pl-2">
+                {APP_OPTIONS.map((app) => {
+                  const checked = (specs.applications || []).includes(app);
+                  return (
+                    <label
+                      key={app}
+                      className={`cursor-pointer px-4 py-2 rounded-full border-2 text-xs font-bold uppercase tracking-wider transition-all select-none ${
+                        checked
+                          ? 'bg-[#1A1C19] border-[#1A1C19] text-[#78AD3E]'
+                          : 'bg-gray-50 border-gray-200 text-gray-500 hover:border-gray-300'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        value={app}
+                        checked={checked}
+                        onChange={handleAppChange}
+                        className="sr-only"
+                      />
+                      {app}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
