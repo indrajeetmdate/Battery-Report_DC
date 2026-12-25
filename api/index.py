@@ -761,6 +761,7 @@ async def save_report_pdf(
     energy: str = "",
     weight: str = "",
     chemistry: str = "",
+    documentType: str = "report",
 ):
     import re
     import time
@@ -769,11 +770,16 @@ async def save_report_pdf(
     if not pdf_bytes:
         raise HTTPException(status_code=400, detail="Empty PDF payload")
 
+    is_datasheet = (documentType or "").strip().lower() == "datasheet"
     raw_id = (unitId or fileName or "").strip()
     raw_id = re.sub(r"\.(xlsx|xls|csv|pdf)$", "", raw_id, flags=re.I).strip()
-    canonical_id = re.sub(r"[^a-zA-Z0-9_-]", "_", raw_id) or f"report_{int(time.time())}"
+    if is_datasheet:
+        canonical_id = re.sub(r"[^a-zA-Z0-9._-]", "_", raw_id) or f"datasheet_{int(time.time())}"
+        bucket = "datasheets"
+    else:
+        canonical_id = re.sub(r"[^a-zA-Z0-9_-]", "_", raw_id) or f"report_{int(time.time())}"
+        bucket = "battery-reports"
     object_path = f"{canonical_id}.pdf"
-    bucket = "battery-reports"
 
     extra_specs = {
         "voltage": _parse_positive_number(voltage),
@@ -790,14 +796,14 @@ async def save_report_pdf(
 
         resolved_fg_id = (fgId or "").strip()
         resolved_unit_id = (unitId or "").strip()
-        if not resolved_fg_id and raw_id:
+        if not is_datasheet and not resolved_fg_id and raw_id:
             trace = get_unit_traceability(raw_id)
             if trace.get("found"):
                 resolved_fg_id = str(trace.get("finishedGoodId") or "")
                 resolved_unit_id = str(trace.get("unitId") or resolved_unit_id)
 
         linked = False
-        if resolved_fg_id and resolved_unit_id:
+        if not is_datasheet and resolved_fg_id and resolved_unit_id:
             try:
                 linked = _supabase_patch_finished_good(
                     resolved_fg_id,

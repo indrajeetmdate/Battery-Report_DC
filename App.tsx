@@ -463,7 +463,7 @@ const App: React.FC = () => {
                         ✓ Saved on Server ({savedReportInfo.sizeKb} KB)
                       </span>
                       <h3 className="text-lg font-black text-[#1A1C19]">
-                        Official Report PDF &amp; QR Ready — {savedReportInfo.unitId}
+                        {reportMode === 'datasheet' ? 'Official Datasheet PDF & QR Ready' : 'Official Report PDF & QR Ready'} — {savedReportInfo.unitId}
                       </h3>
                       <p className="text-xs font-mono text-gray-600 break-all max-w-xl">
                         {savedReportInfo.pdfUrl}

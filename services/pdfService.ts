@@ -726,26 +726,18 @@ export const generatePDF = async (
         chemistry: specs.chemistry,
     };
 
-    if (isDatasheet) {
-        return {
-            unitId,
-            sizeBytes: pdfBlob.size,
-            savedToServer: false,
-            specs: resolvedSpecs,
-        };
-    }
-
-    // Auto-upload generated PDF to server storage and link to finished_goods
+    // Auto-upload generated PDF to server storage (datasheets bucket for datasheets, battery-reports + finished_goods link for reports)
     try {
         const qs = new URLSearchParams({
             unitId,
             fileName: data.fileName || '',
-            fgId: trace?.finishedGoodId || '',
+            fgId: isDatasheet ? '' : (trace?.finishedGoodId || ''),
             voltage: resolvedSpecs.voltage !== undefined ? String(resolvedSpecs.voltage) : '',
             capacity: resolvedSpecs.capacity !== undefined ? String(resolvedSpecs.capacity) : '',
             energy: resolvedSpecs.energyWh !== undefined ? String(resolvedSpecs.energyWh) : '',
             weight: resolvedSpecs.weight !== undefined ? String(resolvedSpecs.weight) : '',
             chemistry: resolvedSpecs.chemistry || '',
+            documentType,
         });
         const uploadRes = await fetch(`/api/save-report-pdf?${qs.toString()}`, {
             method: 'POST',
