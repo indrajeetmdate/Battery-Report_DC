@@ -71,28 +71,59 @@ def fetch_report(productId: str):
         # 1. Setup Drive Service
         service = build('drive', 'v3', developerKey=API_KEY)
 
-        # 2. Search for the file
-        # We look for a file whose name contains the productId inside the specific folder
-        query = f"'{FOLDER_ID}' in parents and name contains '{productId}' and trashed = false"
+        # 2. Search for the file (exclude PDFs and folders so we pick the Excel/Sheet file)
+        safe_id = productId.replace("'", "\\'")
+        query = (
+            f"'{FOLDER_ID}' in parents and name contains '{safe_id}' "
+            "and mimeType != 'application/pdf' "
+            "and mimeType != 'application/vnd.google-apps.folder' "
+            "and trashed = false"
+        )
         results = service.files().list(
-            q=query, 
-            pageSize=1, 
-            fields="files(id, name)"
+            q=query,
+            pageSize=20,
+            fields="files(id, name, mimeType)"
         ).execute()
-        
+
         files = results.get('files', [])
 
         if not files:
             raise HTTPException(status_code=404, detail="Product ID not found in database")
 
-        file_id = files[0]['id']
-        file_name = files[0]['name']
+        # Prefer .xlsx / .xls / Google Sheets / .csv
+        def _file_priority(f):
+            name_l = (f.get('name') or '').lower()
+            mt = f.get('mimeType') or ''
+            if name_l.endswith('.xlsx'):
+                return 0
+            if name_l.endswith('.xls'):
+                return 1
+            if mt == 'application/vnd.google-apps.spreadsheet':
+                return 2
+            if name_l.endswith('.csv'):
+                return 3
+            return 4
 
-        # 3. Download the file
-        request = service.files().get_media(fileId=file_id)
+        files.sort(key=_file_priority)
+        chosen = files[0]
+        file_id = chosen['id']
+        file_name = chosen['name']
+        mime_type = chosen.get('mimeType') or ''
+
+        # 3. Download (or export if Google Sheet)
+        if mime_type == 'application/vnd.google-apps.spreadsheet':
+            request = service.files().export_media(
+                fileId=file_id,
+                mimeType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            )
+            if not file_name.lower().endswith('.xlsx'):
+                file_name = f"{file_name}.xlsx"
+        else:
+            request = service.files().get_media(fileId=file_id)
+
         file_stream = io.BytesIO()
         downloader = MediaIoBaseDownload(file_stream, request)
-        
+
         done = False
         while done is False:
             status, done = downloader.next_chunk()
